@@ -55,7 +55,15 @@ class UpdateRepository @Inject constructor(
                 setRequestProperty("Accept", "application/vnd.github.v3+json")
                 setRequestProperty("User-Agent", "Drawer-Launcher-Android")
             }
-            val jsonString = conn.inputStream.bufferedReader().use { it.readText() }
+            val jsonString = try {
+                val code = conn.responseCode
+                if (code !in 200..299) {
+                    throw java.io.IOException("GitHub release check HTTP $code")
+                }
+                conn.inputStream.bufferedReader().use { it.readText() }
+            } finally {
+                conn.disconnect()
+            }
             val response = json.decodeFromString<GitHubReleaseDto>(jsonString)
 
             val latestTag = response.tagName.trim()

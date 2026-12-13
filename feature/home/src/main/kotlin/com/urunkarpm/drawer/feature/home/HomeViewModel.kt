@@ -252,12 +252,19 @@ class HomeViewModel @Inject constructor(
     val autoCategorizeNewApps: StateFlow<Boolean> = preferencesDataSource.autoCategorizeNewApps
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), true)
 
+    @Volatile
     private var currentProfiles: Map<String, AppUsageProfile> = emptyMap()
+    @Volatile
     private var currentBlacklist: Set<String> = emptySet()
+    @Volatile
     private var currentMindfulApps: Set<String> = emptySet()
+    @Volatile
     private var currentDockedPackages: Set<String> = emptySet()
+    @Volatile
     private var currentInstalledApps: List<AppInfo> = emptyList()
+    @Volatile
     private var currentHiddenPackages: Set<String> = emptySet()
+    @Volatile
     private var currentVaultEnabled: Boolean = true
 
     private val glancePrefsFlow = combine<Any, GlancePrefs>(
@@ -418,7 +425,15 @@ class HomeViewModel @Inject constructor(
         )
     }
 
-    private var cachedAppsRef: List<AppInfo>? = null
+    @Volatile
+    private var cachedRawAppsRef: List<AppInfo>? = null
+    @Volatile
+    private var cachedHiddenPackages: Set<String>? = null
+    @Volatile
+    private var cachedVisibleApps: List<AppInfo> = emptyList()
+    @Volatile
+    private var cachedHiddenApps: List<AppInfo> = emptyList()
+    @Volatile
     private var cachedAppsByPkg: Map<String, AppInfo> = emptyMap()
 
     var pendingAddTargetDrawerId: String? = null
@@ -480,19 +495,27 @@ class HomeViewModel @Inject constructor(
 
         // ponytail: bypass hidden package exclusion when vault disabled so apps instantly return to normal app drawer; ceiling: in-memory flow filtering; upgrade path: reactive effectiveHiddenAppsFlow.
         val effectiveHiddenPackages = if (appVaultEnabled) hiddenPackages else emptySet()
-        val visibleApps = apps.filter { it.packageName !in effectiveHiddenPackages }
-        val hiddenApps = if (appVaultEnabled) apps.filter { it.packageName in hiddenPackages } else emptyList()
+        val (visibleApps, hiddenApps, appsByPkg) = if (
+            cachedRawAppsRef === apps &&
+            cachedHiddenPackages == effectiveHiddenPackages
+        ) {
+            Triple(cachedVisibleApps, cachedHiddenApps, cachedAppsByPkg)
+        } else {
+            val visible = apps.filter { it.packageName !in effectiveHiddenPackages }
+            val hidden = if (appVaultEnabled) apps.filter { it.packageName in hiddenPackages } else emptyList()
+            val byPkg = visible.associateBy { it.packageName }
+            cachedRawAppsRef = apps
+            cachedHiddenPackages = effectiveHiddenPackages
+            cachedVisibleApps = visible
+            cachedHiddenApps = hidden
+            cachedAppsByPkg = byPkg
+            Triple(visible, hidden, byPkg)
+        }
 
         val filtered = if (dialogs.searchQuery.isBlank()) {
             visibleApps
         } else {
             visibleApps.filter { it.label.contains(dialogs.searchQuery, ignoreCase = true) }
-        }
-        val appsByPkg = if (cachedAppsRef === visibleApps) {
-            cachedAppsByPkg
-        } else {
-            cachedAppsRef = visibleApps
-            visibleApps.associateBy { it.packageName }.also { cachedAppsByPkg = it }
         }
         HomeUiState(
             installedApps = visibleApps,
@@ -594,32 +617,32 @@ class HomeViewModel @Inject constructor(
                 }
             } catch (_: Exception) {}
         }
-        viewModelScope.launch(Dispatchers.Unconfined) {
+        viewModelScope.launch {
             preferencesDataSource.appUsageProfiles.collect {
                 currentProfiles = it
             }
         }
-        viewModelScope.launch(Dispatchers.Unconfined) {
+        viewModelScope.launch {
             preferencesDataSource.suggestionBlacklist.collect {
                 currentBlacklist = it
             }
         }
-        viewModelScope.launch(Dispatchers.Unconfined) {
+        viewModelScope.launch {
             preferencesDataSource.mindfulApps.collect {
                 currentMindfulApps = it
             }
         }
-        viewModelScope.launch(Dispatchers.Unconfined) {
+        viewModelScope.launch {
             dockRepository.dockItems.collect { dockItems ->
                 currentDockedPackages = dockItems.map { it.packageName }.toSet()
             }
         }
-        viewModelScope.launch(Dispatchers.Unconfined) {
+        viewModelScope.launch {
             appRepository.installedApps.collect { apps ->
                 currentInstalledApps = apps
             }
         }
-        viewModelScope.launch(Dispatchers.Unconfined) {
+        viewModelScope.launch {
             preferencesDataSource.hiddenAppPackages.collect {
                 currentHiddenPackages = it
                 _suggestedApps.value = _suggestedApps.value.filter { app ->
@@ -628,7 +651,7 @@ class HomeViewModel @Inject constructor(
                 refreshSuggestions()
             }
         }
-        viewModelScope.launch(Dispatchers.Unconfined) {
+        viewModelScope.launch {
             preferencesDataSource.appVaultEnabled.collect {
                 currentVaultEnabled = it
                 _suggestedApps.value = _suggestedApps.value.filter { app ->

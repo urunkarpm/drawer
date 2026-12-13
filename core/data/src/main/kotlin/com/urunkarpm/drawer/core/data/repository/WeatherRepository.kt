@@ -18,6 +18,7 @@ import com.urunkarpm.drawer.core.model.WeatherInfo
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
@@ -79,7 +80,7 @@ class WeatherRepository @Inject constructor(
 
     init {
         // Hydrate from cached weather info on startup for instantaneous rendering without London flicker
-        CoroutineScope(ioDispatcher).launch {
+        CoroutineScope(SupervisorJob() + ioDispatcher).launch {
             try {
                 val cached = preferencesDataSource.cachedWeatherInfo.firstOrNull()
                 if (cached != null && _weatherInfo.value == null) {
@@ -125,8 +126,16 @@ class WeatherRepository @Inject constructor(
                         readTimeout = 8000
                         setRequestProperty("User-Agent", "Drawer-Launcher-Android")
                     }
-                    val jsonString = conn.inputStream.bufferedReader().use { it.readText() }
-                    json.decodeFromString<OpenMeteoResponse>(jsonString)
+                    try {
+                        val code = conn.responseCode
+                        if (code !in 200..299) {
+                            throw java.io.IOException("Open-Meteo weather HTTP $code")
+                        }
+                        val jsonString = conn.inputStream.bufferedReader().use { it.readText() }
+                        json.decodeFromString<OpenMeteoResponse>(jsonString)
+                    } finally {
+                        conn.disconnect()
+                    }
                 }
 
                 val aqiDeferred = async {
@@ -138,8 +147,17 @@ class WeatherRepository @Inject constructor(
                             readTimeout = 6000
                             setRequestProperty("User-Agent", "Drawer-Launcher-Android")
                         }
-                        val jsonString = conn.inputStream.bufferedReader().use { it.readText() }
-                        json.decodeFromString<OpenMeteoAirQualityResponse>(jsonString).current?.usAqi
+                        try {
+                            val code = conn.responseCode
+                            if (code !in 200..299) {
+                                null
+                            } else {
+                                val jsonString = conn.inputStream.bufferedReader().use { it.readText() }
+                                json.decodeFromString<OpenMeteoAirQualityResponse>(jsonString).current?.usAqi
+                            }
+                        } finally {
+                            conn.disconnect()
+                        }
                     } catch (_: Exception) {
                         null
                     }

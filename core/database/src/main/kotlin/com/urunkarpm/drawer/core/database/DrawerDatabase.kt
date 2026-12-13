@@ -2,6 +2,7 @@ package com.urunkarpm.drawer.core.database
 
 import androidx.room.Database
 import androidx.room.RoomDatabase
+import androidx.room.withTransaction
 import com.urunkarpm.drawer.core.database.dao.AppGroupDao
 import com.urunkarpm.drawer.core.database.dao.DockDao
 import com.urunkarpm.drawer.core.database.dao.EventLogDao
@@ -23,6 +24,10 @@ import com.urunkarpm.drawer.core.database.entity.TodoEntity
 import com.urunkarpm.drawer.core.database.entity.WidgetDrawerEntity
 import com.urunkarpm.drawer.core.database.entity.WidgetItemEntity
 
+interface DatabaseTransactionRunner {
+    suspend fun <T> inTransaction(block: suspend () -> T): T
+}
+
 @Database(
     entities = [
         AppGroupEntity::class,
@@ -38,9 +43,10 @@ import com.urunkarpm.drawer.core.database.entity.WidgetItemEntity
         EventLogEntity::class
     ],
     version = 5,
-    exportSchema = false
+    exportSchema = true
 )
-abstract class DrawerDatabase : RoomDatabase() {
+abstract class DrawerDatabase : RoomDatabase(), DatabaseTransactionRunner {
+    override suspend fun <T> inTransaction(block: suspend () -> T): T = withTransaction(block)
     abstract fun appGroupDao(): AppGroupDao
     abstract fun dockDao(): DockDao
     abstract fun mutedAppDao(): MutedAppDao

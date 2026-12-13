@@ -2,6 +2,7 @@ package com.urunkarpm.drawer.core.database.di
 
 import android.content.Context
 import androidx.room.Room
+import com.urunkarpm.drawer.core.database.DatabaseTransactionRunner
 import com.urunkarpm.drawer.core.database.DrawerDatabase
 import com.urunkarpm.drawer.core.database.MIGRATION_4_5
 import com.urunkarpm.drawer.core.database.dao.AppGroupDao
@@ -35,9 +36,12 @@ object DatabaseModule {
             "drawer.db"
         )
             .addMigrations(MIGRATION_4_5)
-            .fallbackToDestructiveMigration()
+            .fallbackToDestructiveMigrationFrom(true, 1, 2, 3)
             .build()
     }
+
+    @Provides
+    fun provideTransactionRunner(db: DrawerDatabase): DatabaseTransactionRunner = db
 
     @Provides
     fun provideAppGroupDao(db: DrawerDatabase): AppGroupDao = db.appGroupDao()

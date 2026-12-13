@@ -348,7 +348,11 @@ fun HomeScreen(
     LaunchedEffect(uiState.userMessage) {
         val message = uiState.userMessage
         if (message != null) {
-            viewModel.clearUserMessage()
+            try {
+                snackbarHostState.showSnackbar(message)
+            } finally {
+                viewModel.clearUserMessage()
+            }
         }
     }
 

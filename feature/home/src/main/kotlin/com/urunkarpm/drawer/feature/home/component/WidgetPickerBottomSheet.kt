@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -31,6 +32,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Close
@@ -145,6 +151,7 @@ fun WidgetPickerBottomSheet(
                 .fillMaxWidth()
                 .fillMaxHeight(0.88f)
                 .navigationBarsPadding()
+                .imePadding()
                 .padding(horizontal = 20.dp)
         ) {
             // Header
@@ -260,14 +267,35 @@ fun WidgetPickerBottomSheet(
                     }
                 }
             } else {
+                // Consume unconsumed vertical scroll/fling from LazyColumn so hard flings
+                // cannot hijack ModalBottomSheet's AnchoredDraggable and freeze the sheet.
+                val isolateSheetScroll = remember {
+                    object : NestedScrollConnection {
+                        override fun onPostScroll(
+                            consumed: Offset,
+                            available: Offset,
+                            source: NestedScrollSource
+                        ): Offset = Offset(0f, available.y)
+
+                        override suspend fun onPostFling(
+                            consumed: Velocity,
+                            available: Velocity
+                        ): Velocity = Velocity(0f, available.y)
+                    }
+                }
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .weight(1f),
+                        .weight(1f)
+                        .nestedScroll(isolateSheetScroll),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                     contentPadding = PaddingValues(bottom = 16.dp)
                 ) {
-                    items(filteredGroups, key = { it.packageName }) { group ->
+                    items(
+                        items = filteredGroups,
+                        key = { it.packageName },
+                        contentType = { "widget_group" }
+                    ) { group ->
                         val isExpanded = isSearchActive || expandedPackages.contains(group.packageName)
                         WidgetAppGroupCard(
                             group = group,

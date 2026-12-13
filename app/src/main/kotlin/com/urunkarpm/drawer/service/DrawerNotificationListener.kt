@@ -11,8 +11,13 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
 
-import android.os.Handler
-import android.os.Looper
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.util.concurrent.ConcurrentHashMap
 
 @EntryPoint
@@ -31,17 +36,21 @@ class DrawerNotificationListener : NotificationListenerService() {
     }
 
     private val appLabelCache = ConcurrentHashMap<String, String>()
-    private val refreshHandler = Handler(Looper.getMainLooper())
-    private val refreshRunnable = Runnable { refreshNotifications() }
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var refreshJob: Job? = null
 
     private fun scheduleRefresh() {
-        refreshHandler.removeCallbacks(refreshRunnable)
-        refreshHandler.postDelayed(refreshRunnable, 200L)
+        refreshJob?.cancel()
+        refreshJob = serviceScope.launch {
+            delay(200L)
+            refreshNotifications()
+        }
     }
 
     override fun onDestroy() {
         super.onDestroy()
-        refreshHandler.removeCallbacks(refreshRunnable)
+        refreshJob?.cancel()
+        serviceScope.cancel()
         appLabelCache.clear()
     }
 
@@ -144,7 +153,7 @@ class DrawerNotificationListener : NotificationListenerService() {
 
     override fun onListenerDisconnected() {
         super.onListenerDisconnected()
-        refreshHandler.removeCallbacks(refreshRunnable)
+        refreshJob?.cancel()
         bridge.setServiceConnected(false)
         bridge.updateNotifications(emptyList())
     }

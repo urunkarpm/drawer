@@ -12,8 +12,8 @@ android {
 
     defaultConfig {
         applicationId = "com.urunkarpm.drawer"
-        versionCode = 50
-        versionName = "2.10.17"
+        versionCode = 51
+        versionName = "2.10.18"
     }
 
     val keystoreFile = rootProject.file("keystore/drawer-release.jks")
@@ -23,19 +23,25 @@ android {
             FileInputStream(keystorePropsFile).use { load(it) }
         }
     }
-    // ponytail: default credentials fallback allows immediate out-of-the-box debug builds on clean clones without manual keystore.properties setup; ceiling: shared repo test key; upgrade path: strict CI-only release signing.
-    fun signingSecret(key: String, envVar: String, default: String): String =
+    fun signingSecret(key: String, envVar: String): String? =
         keystoreProps.getProperty(key)?.takeIf { it.isNotBlank() }
             ?: System.getenv(envVar)?.takeIf { it.isNotBlank() }
-            ?: default
+
+    val storePasswordSecret = signingSecret("storePassword", "DRAWER_STORE_PASSWORD")
+    val keyAliasSecret = signingSecret("keyAlias", "DRAWER_KEY_ALIAS")
+    val keyPasswordSecret = signingSecret("keyPassword", "DRAWER_KEY_PASSWORD")
+    val hasReleaseSigning = keystoreFile.exists() &&
+        storePasswordSecret != null &&
+        keyAliasSecret != null &&
+        keyPasswordSecret != null
 
     signingConfigs {
-        if (keystoreFile.exists()) {
+        if (hasReleaseSigning) {
             create("release") {
                 storeFile = keystoreFile
-                storePassword = signingSecret("storePassword", "DRAWER_STORE_PASSWORD", "wiwss2350")
-                keyAlias = signingSecret("keyAlias", "DRAWER_KEY_ALIAS", "drawer")
-                keyPassword = signingSecret("keyPassword", "DRAWER_KEY_PASSWORD", "wiwss2350")
+                storePassword = storePasswordSecret
+                keyAlias = keyAliasSecret
+                keyPassword = keyPasswordSecret
                 enableV1Signing = true
                 enableV2Signing = true
                 enableV3Signing = true
@@ -48,7 +54,7 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            if (keystoreFile.exists()) {
+            if (hasReleaseSigning) {
                 signingConfig = signingConfigs.getByName("release")
             }
             proguardFiles(
@@ -58,9 +64,6 @@ android {
         }
         debug {
             applicationIdSuffix = ""
-            if (keystoreFile.exists()) {
-                signingConfig = signingConfigs.getByName("release")
-            }
         }
     }
 }

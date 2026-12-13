@@ -8,6 +8,10 @@ android {
     namespace = "com.urunkarpm.drawer.core.database"
 }
 
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
+}
+
 dependencies {
     implementation(project(":core:model"))
     implementation(project(":core:common"))

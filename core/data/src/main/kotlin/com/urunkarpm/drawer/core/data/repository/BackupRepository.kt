@@ -3,6 +3,7 @@ package com.urunkarpm.drawer.core.data.repository
 import com.urunkarpm.drawer.core.common.network.Dispatcher
 import com.urunkarpm.drawer.core.common.network.DrawerDispatchers
 import com.urunkarpm.drawer.core.common.widget.DrawerWidgetHostManager
+import com.urunkarpm.drawer.core.database.DatabaseTransactionRunner
 import com.urunkarpm.drawer.core.database.dao.AppGroupDao
 import com.urunkarpm.drawer.core.database.dao.DockDao
 import com.urunkarpm.drawer.core.database.dao.IconPackOverrideDao
@@ -44,7 +45,8 @@ class BackupRepository @Inject constructor(
     private val savedPlaceDao: SavedPlaceDao,
     private val todoReconciler: Provider<TodoReconciler>,
     @param:Dispatcher(DrawerDispatchers.IO) private val ioDispatcher: CoroutineDispatcher,
-    private val widgetHostManager: DrawerWidgetHostManager? = null
+    private val widgetHostManager: DrawerWidgetHostManager? = null,
+    private val transactionRunner: DatabaseTransactionRunner? = null
 ) {
 
     private val json = Json {
@@ -102,70 +104,83 @@ class BackupRepository @Inject constructor(
             val sanitized = jsonString.trim().trimStart('\uFEFF')
             val backup = json.decodeFromString(LauncherBackup.serializer(), sanitized)
 
-            // 1. Restore Groups and Items
-            val groupEntities = backup.groups.map { AppGroupEntity.fromDomain(it) }
-            val itemEntities = backup.groups.flatMap { group ->
-                group.items.map { AppGroupItemEntity.fromDomain(it) }
-            }
-            appGroupDao.replaceAllGroups(groupEntities, itemEntities)
-
-            // 2. Restore Dock Items
-            val dockEntities = backup.dockItems.map { DockItemEntity.fromDomain(it) }
-            dockDao.replaceDock(dockEntities)
-
-            // 3. Restore Muted Rules
-            mutedAppDao.clearAllRules()
-            if (backup.mutedRules.isNotEmpty()) {
-                val ruleEntities = backup.mutedRules.map { MutedAppRuleEntity.fromDomain(it) }
-                mutedAppDao.insertRules(ruleEntities)
-            }
-
-            // 4. Restore Icon Overrides
-            iconPackOverrideDao.clearOverrides()
-            if (backup.iconOverrides.isNotEmpty()) {
-                val overrideEntities = backup.iconOverrides.map { IconPackOverrideEntity.fromDomain(it) }
-                iconPackOverrideDao.insertOverrides(overrideEntities)
-            }
-
-            // 5. Restore Widgets and Widget Drawers
-            // ponytail: merge flat widgets list and drawer-nested widgets to guarantee no widgets or drawers are lost across backup versions.
-            widgetHostManager?.clearViewCache()
-            widgetDao.clearAll()
-            widgetDao.clearAllDrawers()
-            if (backup.widgetDrawers.isNotEmpty()) {
-                backup.widgetDrawers.forEach { drawer ->
-                    widgetDao.insertDrawer(WidgetDrawerEntity.fromDomain(drawer))
-                }
-            }
             val allWidgets = (backup.widgets + backup.widgetDrawers.flatMap { it.widgets })
                 .distinctBy { it.id }
-            if (allWidgets.isNotEmpty()) {
-                allWidgets.forEach { widget ->
-                    val resolvedId = widgetHostManager?.rebindOrRestoreWidget(
-                        packageName = widget.packageName,
-                        providerClassName = widget.providerClassName,
-                        existingAppWidgetId = widget.appWidgetId,
-                        spanX = widget.spanX,
-                        heightDp = widget.heightDp
-                    ) ?: widget.appWidgetId
-                    widgetDao.insertWidget(WidgetItemEntity.fromDomain(widget.copy(appWidgetId = resolvedId)))
+            val resolvedWidgets = allWidgets.map { widget ->
+                val resolvedId = widgetHostManager?.rebindOrRestoreWidget(
+                    packageName = widget.packageName,
+                    providerClassName = widget.providerClassName,
+                    existingAppWidgetId = widget.appWidgetId,
+                    spanX = widget.spanX,
+                    heightDp = widget.heightDp
+                ) ?: widget.appWidgetId
+                WidgetItemEntity.fromDomain(widget.copy(appWidgetId = resolvedId))
+            }
+
+            val restoreDb: suspend () -> Unit = {
+                // 1. Restore Groups and Items
+                val groupEntities = backup.groups.map { AppGroupEntity.fromDomain(it) }
+                val itemEntities = backup.groups.flatMap { group ->
+                    group.items.map { AppGroupItemEntity.fromDomain(it) }
                 }
+                appGroupDao.replaceAllGroups(groupEntities, itemEntities)
+
+                // 2. Restore Dock Items
+                val dockEntities = backup.dockItems.map { DockItemEntity.fromDomain(it) }
+                dockDao.replaceDock(dockEntities)
+
+                // 3. Restore Muted Rules
+                mutedAppDao.clearAllRules()
+                if (backup.mutedRules.isNotEmpty()) {
+                    val ruleEntities = backup.mutedRules.map { MutedAppRuleEntity.fromDomain(it) }
+                    mutedAppDao.insertRules(ruleEntities)
+                }
+
+                // 4. Restore Icon Overrides
+                iconPackOverrideDao.clearOverrides()
+                if (backup.iconOverrides.isNotEmpty()) {
+                    val overrideEntities = backup.iconOverrides.map { IconPackOverrideEntity.fromDomain(it) }
+                    iconPackOverrideDao.insertOverrides(overrideEntities)
+                }
+
+                // 5. Restore Widgets and Widget Drawers
+                // ponytail: merge flat widgets list and drawer-nested widgets to guarantee no widgets or drawers are lost across backup versions.
+                widgetHostManager?.clearViewCache()
+                widgetDao.clearAll()
+                widgetDao.clearAllDrawers()
+                if (backup.widgetDrawers.isNotEmpty()) {
+                    backup.widgetDrawers.forEach { drawer ->
+                        widgetDao.insertDrawer(WidgetDrawerEntity.fromDomain(drawer))
+                    }
+                }
+                if (resolvedWidgets.isNotEmpty()) {
+                    resolvedWidgets.forEach { widgetEntity ->
+                        widgetDao.insertWidget(widgetEntity)
+                    }
+                }
+
+                // 7. Restore To-dos
+                todoDao.clearAll()
+                if (backup.todos.isNotEmpty()) {
+                    todoDao.insertAll(backup.todos.map { TodoEntity.fromDomain(it) })
+                }
+
+                // 8. Restore Saved Places
+                savedPlaceDao.clearAll()
+                if (backup.savedPlaces.isNotEmpty()) {
+                    savedPlaceDao.insertAll(backup.savedPlaces.map { SavedPlaceEntity.fromDomain(it) })
+                }
+            }
+
+            // Prepare widget list before entering DB transaction
+            if (transactionRunner != null) {
+                transactionRunner.inTransaction { restoreDb() }
+            } else {
+                restoreDb()
             }
 
             // 6. Restore Preferences
             preferencesDataSource.restorePreferences(backup.preferences)
-
-            // 7. Restore To-dos
-            if (backup.todos.isNotEmpty()) {
-                todoDao.clearAll()
-                todoDao.insertAll(backup.todos.map { TodoEntity.fromDomain(it) })
-            }
-
-            // 8. Restore Saved Places
-            if (backup.savedPlaces.isNotEmpty()) {
-                savedPlaceDao.clearAll()
-                savedPlaceDao.insertAll(backup.savedPlaces.map { SavedPlaceEntity.fromDomain(it) })
-            }
 
             // 9. Restore Todo Settings
             preferencesDataSource.updateTodoSettings(backup.todoSettings)

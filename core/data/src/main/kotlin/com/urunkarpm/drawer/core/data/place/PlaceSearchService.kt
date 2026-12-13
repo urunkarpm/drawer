@@ -169,17 +169,28 @@ class PlaceSearchService @Inject constructor(
         Result.success("Selected point")
     }
 
-    private fun searchNominatim(query: String): List<PlaceSearchResult> {
-        val encoded = URLEncoder.encode(query, "UTF-8")
-        val url = URI("https://nominatim.openstreetmap.org/search?format=jsonv2&q=$encoded&limit=5").toURL()
+    private fun fetchJson(urlString: String): String {
+        val url = URI(urlString).toURL()
         val conn = (url.openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             connectTimeout = TIMEOUT_MS
             readTimeout = TIMEOUT_MS
             setRequestProperty("User-Agent", USER_AGENT)
         }
+        return try {
+            val code = conn.responseCode
+            if (code !in 200..299) {
+                throw java.io.IOException("HTTP $code from $urlString")
+            }
+            conn.inputStream.bufferedReader().use { it.readText() }
+        } finally {
+            conn.disconnect()
+        }
+    }
 
-        val jsonString = conn.inputStream.bufferedReader().use { it.readText() }
+    private fun searchNominatim(query: String): List<PlaceSearchResult> {
+        val encoded = URLEncoder.encode(query, "UTF-8")
+        val jsonString = fetchJson("https://nominatim.openstreetmap.org/search?format=jsonv2&q=$encoded&limit=5")
         val parsed = json.decodeFromString<List<NominatimResult>>(jsonString)
 
         return parsed.map { item ->
@@ -204,15 +215,7 @@ class PlaceSearchService @Inject constructor(
 
     private fun searchPhoton(query: String): List<PlaceSearchResult> {
         val encoded = URLEncoder.encode(query, "UTF-8")
-        val url = URI("https://photon.komoot.io/api/?q=$encoded&limit=5").toURL()
-        val conn = (url.openConnection() as HttpURLConnection).apply {
-            requestMethod = "GET"
-            connectTimeout = TIMEOUT_MS
-            readTimeout = TIMEOUT_MS
-            setRequestProperty("User-Agent", USER_AGENT)
-        }
-
-        val jsonString = conn.inputStream.bufferedReader().use { it.readText() }
+        val jsonString = fetchJson("https://photon.komoot.io/api/?q=$encoded&limit=5")
         val parsed = json.decodeFromString<PhotonResponse>(jsonString)
 
         return parsed.features.mapNotNull { feat ->
@@ -248,15 +251,7 @@ class PlaceSearchService @Inject constructor(
     }
 
     private fun reverseNominatim(lat: Double, lon: Double): String {
-        val url = URI("https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=$lat&lon=$lon").toURL()
-        val conn = (url.openConnection() as HttpURLConnection).apply {
-            requestMethod = "GET"
-            connectTimeout = TIMEOUT_MS
-            readTimeout = TIMEOUT_MS
-            setRequestProperty("User-Agent", USER_AGENT)
-        }
-
-        val jsonString = conn.inputStream.bufferedReader().use { it.readText() }
+        val jsonString = fetchJson("https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=$lat&lon=$lon")
         val parsed = json.decodeFromString<NominatimReverseResult>(jsonString)
         val resolvedName = parsed.name?.takeIf { it.isNotBlank() }
             ?: parsed.display_name?.split(",")?.firstOrNull()?.trim()
@@ -264,15 +259,7 @@ class PlaceSearchService @Inject constructor(
     }
 
     private fun reversePhoton(lat: Double, lon: Double): String {
-        val url = URI("https://photon.komoot.io/reverse?lat=$lat&lon=$lon").toURL()
-        val conn = (url.openConnection() as HttpURLConnection).apply {
-            requestMethod = "GET"
-            connectTimeout = TIMEOUT_MS
-            readTimeout = TIMEOUT_MS
-            setRequestProperty("User-Agent", USER_AGENT)
-        }
-
-        val jsonString = conn.inputStream.bufferedReader().use { it.readText() }
+        val jsonString = fetchJson("https://photon.komoot.io/reverse?lat=$lat&lon=$lon")
         val parsed = json.decodeFromString<PhotonResponse>(jsonString)
         val feat = parsed.features.firstOrNull() ?: return "Selected point"
         val props = feat.properties
