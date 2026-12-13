@@ -1,11 +1,13 @@
 package com.urunkarpm.drawer.feature.todo
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -30,8 +32,13 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import com.urunkarpm.drawer.core.designsystem.animation.FluidSpringPhysics
+import com.urunkarpm.drawer.feature.todo.component.PullToQuickAddContainer
+import com.urunkarpm.drawer.feature.todo.component.TodoDragDropState
+import com.urunkarpm.drawer.feature.todo.component.rememberTodoDragDropState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -365,393 +372,380 @@ fun TodoScreen(
                     )
 
                     // Content Area: Open list vs Done list vs Stats
-                    when (uiState.filter) {
-                        TodoFilter.DONE -> {
-                            DoneListPage(
-                                doneTasks = uiState.doneTasks,
-                                doneTodayCount = uiState.doneTodayCount,
-                                onRestore = { viewModel.restoreTask(it) },
-                                onDelete = { viewModel.deleteTask(it) },
-                                onClearAll = { viewModel.clearAllDone() }
-                            )
-                        }
-                        TodoFilter.STATS -> {
-                            TodoStatsPage(
-                                stats = uiState.stats,
-                                openTasks = uiState.openTasks,
-                                onCompleteTask = { viewModel.completeTask(it) }
-                            )
-                        }
-                        else -> {
-                            val heroTask = remember(uiState.openTasks) {
-                                uiState.openTasks.firstOrNull()
+                    AnimatedContent(
+                        targetState = uiState.filter,
+                        transitionSpec = {
+                            (fadeIn(animationSpec = FluidSpringPhysics.fluidSpring()) +
+                                slideInVertically(animationSpec = FluidSpringPhysics.fluidSpring()) { it / 16 }) togetherWith
+                                (fadeOut(animationSpec = FluidSpringPhysics.criticallyDampedSpring()) +
+                                    slideOutVertically(animationSpec = FluidSpringPhysics.criticallyDampedSpring()) { -it / 24 })
+                        },
+                        label = "todoFilterContent",
+                        modifier = Modifier.weight(1f)
+                    ) { activeFilter ->
+                        when (activeFilter) {
+                            TodoFilter.DONE -> {
+                                DoneListPage(
+                                    doneTasks = uiState.doneTasks,
+                                    doneTodayCount = uiState.doneTodayCount,
+                                    onRestore = { viewModel.restoreTask(it) },
+                                    onDelete = { viewModel.deleteTask(it) },
+                                    onClearAll = { viewModel.clearAllDone() }
+                                )
                             }
+                            TodoFilter.STATS -> {
+                                TodoStatsPage(
+                                    stats = uiState.stats,
+                                    openTasks = uiState.openTasks,
+                                    onCompleteTask = { viewModel.completeTask(it) }
+                                )
+                            }
+                            else -> {
+                                val heroTask = remember(uiState.openTasks) {
+                                    uiState.openTasks.firstOrNull()
+                                }
 
-                            if (uiState.openTasks.isEmpty() && uiState.nearbyNowTasks.isEmpty()) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .padding(32.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Column(
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                                if (uiState.openTasks.isEmpty() && uiState.nearbyNowTasks.isEmpty()) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .padding(32.dp),
+                                        contentAlignment = Alignment.Center
                                     ) {
-                                        Surface(
-                                            shape = CircleShape,
-                                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
-                                            modifier = Modifier.size(68.dp)
+                                        Column(
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(12.dp)
                                         ) {
-                                            Box(contentAlignment = Alignment.Center) {
-                                                Icon(
-                                                    imageVector = Icons.Outlined.CheckCircle,
-                                                    contentDescription = null,
-                                                    tint = MaterialTheme.colorScheme.primary,
-                                                    modifier = Modifier.size(36.dp)
-                                                )
-                                            }
-                                        }
-
-                                        Text(
-                                            text = when (uiState.filter) {
-                                                TodoFilter.NEARBY -> "No nearby tasks"
-                                                TodoFilter.DUE_TODAY -> "Clear for today"
-                                                TodoFilter.HIGH_PRIORITY -> "No high priority tasks"
-                                                else -> "All caught up"
-                                            },
-                                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-
-                                        Text(
-                                            text = when (uiState.filter) {
-                                                TodoFilter.NEARBY -> "No tasks bound to places near you right now."
-                                                TodoFilter.DUE_TODAY -> "Nothing due before midnight. Breathe easy."
-                                                TodoFilter.HIGH_PRIORITY -> "No urgent high priority tasks. Breathe easy."
-                                                else -> "Your mind is clear. Tap + to add a task."
-                                            },
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
-                                            textAlign = TextAlign.Center
-                                        )
-
-                                        val isMonochrome = LocalMonochromeIcons.current
-                                        // Quick add button right in empty state for thumb ergonomics
-                                        FilledTonalButton(
-                                            onClick = {
-                                                crispHaptics.click()
-                                                showAddSheet = true
-                                            },
-                                            shape = RoundedCornerShape(12.dp),
-                                            modifier = Modifier.padding(top = 4.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Default.Add,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(16.dp)
-                                            )
-                                            Spacer(modifier = Modifier.width(6.dp))
-                                            Text("Add Task", style = MaterialTheme.typography.labelLarge)
-                                        }
-
-                                        if (uiState.doneTodayCount > 0) {
                                             Surface(
-                                                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.6f),
-                                                shape = RoundedCornerShape(16.dp),
-                                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)),
-                                                modifier = Modifier.padding(top = 4.dp)
+                                                shape = CircleShape,
+                                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+                                                modifier = Modifier.size(68.dp)
                                             ) {
-                                                Row(
-                                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                                ) {
+                                                Box(contentAlignment = Alignment.Center) {
                                                     Icon(
                                                         imageVector = Icons.Outlined.CheckCircle,
                                                         contentDescription = null,
-                                                        tint = if (isMonochrome) MaterialTheme.colorScheme.primary else Color(0xFF4CAF50),
-                                                        modifier = Modifier.size(14.dp)
+                                                        tint = MaterialTheme.colorScheme.primary,
+                                                        modifier = Modifier.size(36.dp)
                                                     )
-                                                    Text(
-                                                        text = "${uiState.doneTodayCount} ${if (uiState.doneTodayCount == 1) "task" else "tasks"} completed today",
-                                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                    )
+                                                }
+                                            }
+
+                                            Text(
+                                                text = when (activeFilter) {
+                                                    TodoFilter.NEARBY -> "No nearby tasks"
+                                                    TodoFilter.DUE_TODAY -> "Clear for today"
+                                                    TodoFilter.HIGH_PRIORITY -> "No high priority tasks"
+                                                    else -> "All caught up"
+                                                },
+                                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+
+                                            Text(
+                                                text = when (activeFilter) {
+                                                    TodoFilter.NEARBY -> "No tasks bound to places near you right now."
+                                                    TodoFilter.DUE_TODAY -> "Nothing due before midnight. Breathe easy."
+                                                    TodoFilter.HIGH_PRIORITY -> "No urgent high priority tasks. Breathe easy."
+                                                    else -> "Your mind is clear. Tap + to add a task."
+                                                },
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                                                textAlign = TextAlign.Center
+                                            )
+
+                                            val isMonochrome = LocalMonochromeIcons.current
+                                            FilledTonalButton(
+                                                onClick = {
+                                                    crispHaptics.click()
+                                                    showAddSheet = true
+                                                },
+                                                shape = RoundedCornerShape(12.dp),
+                                                modifier = Modifier.padding(top = 4.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Add,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                                Spacer(modifier = Modifier.width(6.dp))
+                                                Text("Add Task", style = MaterialTheme.typography.labelLarge)
+                                            }
+
+                                            if (uiState.doneTodayCount > 0) {
+                                                Surface(
+                                                    color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.6f),
+                                                    shape = RoundedCornerShape(16.dp),
+                                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)),
+                                                    modifier = Modifier.padding(top = 4.dp)
+                                                ) {
+                                                    Row(
+                                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = Icons.Outlined.CheckCircle,
+                                                            contentDescription = null,
+                                                            tint = if (isMonochrome) MaterialTheme.colorScheme.primary else Color(0xFF4CAF50),
+                                                            modifier = Modifier.size(14.dp)
+                                                        )
+                                                        Text(
+                                                            text = "${uiState.doneTodayCount} ${if (uiState.doneTodayCount == 1) "task" else "tasks"} completed today",
+                                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                        )
+                                                    }
                                                 }
                                             }
                                         }
                                     }
-                                }
-                            } else {
-                                val remainingTasks = remember(uiState.openTasks, heroTask) {
-                                    uiState.openTasks.filter { it.id != heroTask?.id }
-                                }
+                                } else {
+                                    val remainingTasks = remember(uiState.openTasks, heroTask) {
+                                        uiState.openTasks.filter { it.id != heroTask?.id }
+                                    }
 
-                                // ponytail: single-pass chrono-partitioning memoized by task and nearby set; ceiling: local partition without server sync; upgrade path: reactive database query with custom day-boundary triggers.
-                                val (otherNearbyTasks, todayAndOverdueTasks, upcomingTasks, anytimeTasks) = remember(remainingTasks, nearbyNowTaskIds, uiState.filter) {
-                                    if (uiState.filter != TodoFilter.ALL) {
-                                        ChronoPartitions(emptyList(), emptyList(), emptyList(), emptyList())
-                                    } else {
-                                        val now = System.currentTimeMillis()
-                                        val nearby = mutableListOf<TodoItem>()
-                                        val todayAndOverdue = mutableListOf<TodoItem>()
-                                        val upcoming = mutableListOf<TodoItem>()
-                                        val anytime = mutableListOf<TodoItem>()
+                                    val (otherNearbyTasks, todayAndOverdueTasks, upcomingTasks, anytimeTasks) = remember(remainingTasks, nearbyNowTaskIds, activeFilter) {
+                                        if (activeFilter != TodoFilter.ALL) {
+                                            ChronoPartitions(emptyList(), emptyList(), emptyList(), emptyList())
+                                        } else {
+                                            val now = System.currentTimeMillis()
+                                            val nearby = mutableListOf<TodoItem>()
+                                            val todayAndOverdue = mutableListOf<TodoItem>()
+                                            val upcoming = mutableListOf<TodoItem>()
+                                            val anytime = mutableListOf<TodoItem>()
 
-                                        for (task in remainingTasks) {
-                                            if (nearbyNowTaskIds.contains(task.id)) {
-                                                nearby.add(task)
-                                                continue
-                                            }
-                                            val deadline = task.deadlineUtc
-                                            if (deadline != null && deadline > 0) {
-                                                if (TodoUtils.isOverdue(deadline, now) || TodoUtils.isDueToday(deadline, task.deadlineZoneId, now)) {
-                                                    todayAndOverdue.add(task)
+                                            for (task in remainingTasks) {
+                                                if (nearbyNowTaskIds.contains(task.id)) {
+                                                    nearby.add(task)
+                                                    continue
+                                                }
+                                                val deadline = task.deadlineUtc
+                                                if (deadline != null && deadline > 0) {
+                                                    if (TodoUtils.isOverdue(deadline, now) || TodoUtils.isDueToday(deadline, task.deadlineZoneId, now)) {
+                                                        todayAndOverdue.add(task)
+                                                    } else {
+                                                        upcoming.add(task)
+                                                    }
                                                 } else {
-                                                    upcoming.add(task)
+                                                    anytime.add(task)
                                                 }
+                                            }
+                                            ChronoPartitions(nearby, todayAndOverdue, upcoming, anytime)
+                                        }
+                                    }
+
+                                    val sectionById = remember(
+                                        activeFilter,
+                                        otherNearbyTasks,
+                                        todayAndOverdueTasks,
+                                        upcomingTasks,
+                                        anytimeTasks,
+                                        remainingTasks
+                                    ) {
+                                        buildMap {
+                                            if (activeFilter == TodoFilter.ALL) {
+                                                otherNearbyTasks.forEach { put(it.id, 0) }
+                                                todayAndOverdueTasks.forEach { put(it.id, 1) }
+                                                upcomingTasks.forEach { put(it.id, 2) }
+                                                anytimeTasks.forEach { put(it.id, 3) }
                                             } else {
-                                                anytime.add(task)
-                                            }
-                                        }
-                                        ChronoPartitions(nearby, todayAndOverdue, upcoming, anytime)
-                                    }
-                                }
-
-                                LazyColumn(
-                                    modifier = Modifier.fillMaxSize(),
-                                    contentPadding = PaddingValues(top = 4.dp, bottom = 88.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    // 1. Hero Focus Card (single highest priority task anchor)
-                                    if (heroTask != null) {
-                                        item(key = "hero_focus_${heroTask.id}") {
-                                            Column(modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
-                                                TodoHeroFocusCard(
-                                                    task = heroTask,
-                                                    isNearby = nearbyNowTaskIds.contains(heroTask.id),
-                                                    onComplete = { viewModel.completeTask(it) },
-                                                    onClick = { editingTask = it },
-                                                    onCyclePriority = { viewModel.cyclePriority(it) },
-                                                    onMoveDown = if (remainingTasks.isNotEmpty()) {
-                                                        { viewModel.moveTask(heroTask.id, remainingTasks.first().id) }
-                                                    } else null
-                                                )
+                                                remainingTasks.forEach { put(it.id, 0) }
                                             }
                                         }
                                     }
+                                    val listState = rememberLazyListState()
+                                    val dragDropState = rememberTodoDragDropState(
+                                        listState = listState,
+                                        canSwap = { fromId, toId ->
+                                            val fromSec = sectionById[fromId]
+                                            fromSec != null && fromSec == sectionById[toId]
+                                        }
+                                    ) { fromId, toId ->
+                                        viewModel.moveTask(fromId, toId)
+                                    }
 
-                                    // 2. Chrono-Stream Sections
-                                    if (uiState.filter == TodoFilter.ALL) {
+                                    PullToQuickAddContainer(
+                                        listState = listState,
+                                        enabled = dragDropState.draggingItemId == null,
+                                        onTriggerAdd = { showAddSheet = true },
+                                        modifier = Modifier.fillMaxSize()
+                                    ) {
+                                        LazyColumn(
+                                            state = listState,
+                                            userScrollEnabled = dragDropState.draggingItemId == null,
+                                            modifier = Modifier.fillMaxSize(),
+                                            contentPadding = PaddingValues(top = 4.dp, bottom = 88.dp),
+                                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            // 1. Hero Focus Card (single highest priority task anchor)
+                                            if (heroTask != null) {
+                                                item(key = "hero_focus_${heroTask.id}") {
+                                                    Column(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .animateItem(
+                                                                fadeInSpec = FluidSpringPhysics.fluidSpring(),
+                                                                placementSpec = FluidSpringPhysics.fluidSpring(),
+                                                                fadeOutSpec = FluidSpringPhysics.criticallyDampedSpring()
+                                                            )
+                                                            .padding(bottom = 6.dp)
+                                                    ) {
+                                                        TodoHeroFocusCard(
+                                                            task = heroTask,
+                                                            isNearby = nearbyNowTaskIds.contains(heroTask.id),
+                                                            onComplete = { viewModel.completeTask(it) },
+                                                            onClick = { editingTask = it },
+                                                            onCyclePriority = { viewModel.cyclePriority(it) },
+                                                            onMoveDown = if (remainingTasks.isNotEmpty()) {
+                                                                { viewModel.moveTask(heroTask.id, remainingTasks.first().id) }
+                                                            } else null
+                                                        )
+                                                    }
+                                                }
+                                            }
 
-                                        // Nearby section (if any other nearby tasks beyond hero)
-                                        if (otherNearbyTasks.isNotEmpty()) {
-                                            item(key = "header_chrono_nearby") {
-                                                ChronoSectionHeader(
-                                                    title = "Nearby Now",
-                                                    count = otherNearbyTasks.size,
-                                                    icon = Icons.Outlined.LocationOn,
-                                                    iconTint = MaterialTheme.colorScheme.primary
-                                                )
-                                            }
-                                            itemsIndexed(otherNearbyTasks, key = { _, it -> it.id }) { index, task ->
-                                                TodoItemRow(
-                                                    task = task,
-                                                    isStale = staleTaskIds.contains(task.id),
-                                                    isNearbyNow = true,
-                                                    onComplete = { viewModel.completeTask(it) },
-                                                    onDelete = { viewModel.deleteTask(it) },
-                                                    onCyclePriority = { viewModel.cyclePriority(it) },
-                                                    onClick = { editingTask = task },
-                                                    onMoveUp = if (index > 0) {
-                                                        { viewModel.moveTask(task.id, otherNearbyTasks[index - 1].id) }
-                                                    } else if (heroTask != null && task.id == remainingTasks.firstOrNull()?.id) {
-                                                        { viewModel.moveTask(task.id, heroTask.id) }
-                                                    } else null,
-                                                    onMoveDown = if (index < otherNearbyTasks.size - 1) {
-                                                        { viewModel.moveTask(task.id, otherNearbyTasks[index + 1].id) }
-                                                    } else null
-                                                )
-                                            }
-                                        }
+                                            // 2. Chrono-Stream / Filtered Sections
+                                            if (activeFilter == TodoFilter.ALL) {
+                                                if (otherNearbyTasks.isNotEmpty()) {
+                                                    item(key = "header_chrono_nearby") {
+                                                        ChronoSectionHeader(
+                                                            title = "Nearby Now",
+                                                            count = otherNearbyTasks.size,
+                                                            icon = Icons.Outlined.LocationOn,
+                                                            iconTint = MaterialTheme.colorScheme.primary,
+                                                            modifier = Modifier.animateItem(
+                                                                placementSpec = FluidSpringPhysics.fluidSpring()
+                                                            )
+                                                        )
+                                                    }
+                                                    todoTaskItems(
+                                                        tasks = otherNearbyTasks,
+                                                        heroTaskId = heroTask?.id,
+                                                        staleTaskIds = staleTaskIds,
+                                                        nearbyNowTaskIds = nearbyNowTaskIds,
+                                                        forceNearby = true,
+                                                        dragDropState = dragDropState,
+                                                        onComplete = { viewModel.completeTask(it) },
+                                                        onDelete = { viewModel.deleteTask(it) },
+                                                        onCyclePriority = { viewModel.cyclePriority(it) },
+                                                        onPromoteToFocus = { id -> heroTask?.let { viewModel.moveTask(id, it.id) } },
+                                                        onEdit = { editingTask = it }
+                                                    )
+                                                }
 
-                                        // Today & Overdue section
-                                        if (todayAndOverdueTasks.isNotEmpty()) {
-                                            item(key = "header_chrono_today") {
-                                                ChronoSectionHeader(
-                                                    title = "Today & Overdue",
-                                                    count = todayAndOverdueTasks.size,
-                                                    icon = Icons.Outlined.Schedule,
-                                                    iconTint = MaterialTheme.colorScheme.error
-                                                )
-                                            }
-                                            itemsIndexed(todayAndOverdueTasks, key = { _, it -> it.id }) { index, task ->
-                                                TodoItemRow(
-                                                    task = task,
-                                                    isStale = staleTaskIds.contains(task.id),
-                                                    isNearbyNow = nearbyNowTaskIds.contains(task.id),
-                                                    onComplete = { viewModel.completeTask(it) },
-                                                    onDelete = { viewModel.deleteTask(it) },
-                                                    onCyclePriority = { viewModel.cyclePriority(it) },
-                                                    onClick = { editingTask = task },
-                                                    onMoveUp = if (index > 0) {
-                                                        { viewModel.moveTask(task.id, todayAndOverdueTasks[index - 1].id) }
-                                                    } else if (heroTask != null && task.id == remainingTasks.firstOrNull()?.id) {
-                                                        { viewModel.moveTask(task.id, heroTask.id) }
-                                                    } else null,
-                                                    onMoveDown = if (index < todayAndOverdueTasks.size - 1) {
-                                                        { viewModel.moveTask(task.id, todayAndOverdueTasks[index + 1].id) }
-                                                    } else null
-                                                )
-                                            }
-                                        }
+                                                if (todayAndOverdueTasks.isNotEmpty()) {
+                                                    item(key = "header_chrono_today") {
+                                                        ChronoSectionHeader(
+                                                            title = "Today & Overdue",
+                                                            count = todayAndOverdueTasks.size,
+                                                            icon = Icons.Outlined.Schedule,
+                                                            iconTint = MaterialTheme.colorScheme.error,
+                                                            modifier = Modifier.animateItem(
+                                                                placementSpec = FluidSpringPhysics.fluidSpring()
+                                                            )
+                                                        )
+                                                    }
+                                                    todoTaskItems(
+                                                        tasks = todayAndOverdueTasks,
+                                                        heroTaskId = heroTask?.id,
+                                                        staleTaskIds = staleTaskIds,
+                                                        nearbyNowTaskIds = nearbyNowTaskIds,
+                                                        forceNearby = false,
+                                                        dragDropState = dragDropState,
+                                                        onComplete = { viewModel.completeTask(it) },
+                                                        onDelete = { viewModel.deleteTask(it) },
+                                                        onCyclePriority = { viewModel.cyclePriority(it) },
+                                                        onPromoteToFocus = { id -> heroTask?.let { viewModel.moveTask(id, it.id) } },
+                                                        onEdit = { editingTask = it }
+                                                    )
+                                                }
 
-                                        // Upcoming section
-                                        if (upcomingTasks.isNotEmpty()) {
-                                            item(key = "header_chrono_upcoming") {
-                                                ChronoSectionHeader(
-                                                    title = "Upcoming",
-                                                    count = upcomingTasks.size,
-                                                    icon = Icons.Outlined.CalendarToday
-                                                )
-                                            }
-                                            itemsIndexed(upcomingTasks, key = { _, it -> it.id }) { index, task ->
-                                                TodoItemRow(
-                                                    task = task,
-                                                    isStale = staleTaskIds.contains(task.id),
-                                                    isNearbyNow = nearbyNowTaskIds.contains(task.id),
-                                                    onComplete = { viewModel.completeTask(it) },
-                                                    onDelete = { viewModel.deleteTask(it) },
-                                                    onCyclePriority = { viewModel.cyclePriority(it) },
-                                                    onClick = { editingTask = task },
-                                                    onMoveUp = if (index > 0) {
-                                                        { viewModel.moveTask(task.id, upcomingTasks[index - 1].id) }
-                                                    } else if (heroTask != null && task.id == remainingTasks.firstOrNull()?.id) {
-                                                        { viewModel.moveTask(task.id, heroTask.id) }
-                                                    } else null,
-                                                    onMoveDown = if (index < upcomingTasks.size - 1) {
-                                                        { viewModel.moveTask(task.id, upcomingTasks[index + 1].id) }
-                                                    } else null
-                                                )
-                                            }
-                                        }
+                                                if (upcomingTasks.isNotEmpty()) {
+                                                    item(key = "header_chrono_upcoming") {
+                                                        ChronoSectionHeader(
+                                                            title = "Upcoming",
+                                                            count = upcomingTasks.size,
+                                                            icon = Icons.Outlined.CalendarToday,
+                                                            modifier = Modifier.animateItem(
+                                                                placementSpec = FluidSpringPhysics.fluidSpring()
+                                                            )
+                                                        )
+                                                    }
+                                                    todoTaskItems(
+                                                        tasks = upcomingTasks,
+                                                        heroTaskId = heroTask?.id,
+                                                        staleTaskIds = staleTaskIds,
+                                                        nearbyNowTaskIds = nearbyNowTaskIds,
+                                                        forceNearby = false,
+                                                        dragDropState = dragDropState,
+                                                        onComplete = { viewModel.completeTask(it) },
+                                                        onDelete = { viewModel.deleteTask(it) },
+                                                        onCyclePriority = { viewModel.cyclePriority(it) },
+                                                        onPromoteToFocus = { id -> heroTask?.let { viewModel.moveTask(id, it.id) } },
+                                                        onEdit = { editingTask = it }
+                                                    )
+                                                }
 
-                                        // Anytime section
-                                        if (anytimeTasks.isNotEmpty()) {
-                                            item(key = "header_chrono_anytime") {
-                                                ChronoSectionHeader(
-                                                    title = "Anytime",
-                                                    count = anytimeTasks.size,
-                                                    icon = Icons.Outlined.Checklist
-                                                )
-                                            }
-                                            itemsIndexed(anytimeTasks, key = { _, it -> it.id }) { index, task ->
-                                                TodoItemRow(
-                                                    task = task,
-                                                    isStale = staleTaskIds.contains(task.id),
-                                                    isNearbyNow = nearbyNowTaskIds.contains(task.id),
+                                                if (anytimeTasks.isNotEmpty()) {
+                                                    item(key = "header_chrono_anytime") {
+                                                        ChronoSectionHeader(
+                                                            title = "Anytime",
+                                                            count = anytimeTasks.size,
+                                                            icon = Icons.Outlined.Checklist,
+                                                            modifier = Modifier.animateItem(
+                                                                placementSpec = FluidSpringPhysics.fluidSpring()
+                                                            )
+                                                        )
+                                                    }
+                                                    todoTaskItems(
+                                                        tasks = anytimeTasks,
+                                                        heroTaskId = heroTask?.id,
+                                                        staleTaskIds = staleTaskIds,
+                                                        nearbyNowTaskIds = nearbyNowTaskIds,
+                                                        forceNearby = false,
+                                                        dragDropState = dragDropState,
+                                                        onComplete = { viewModel.completeTask(it) },
+                                                        onDelete = { viewModel.deleteTask(it) },
+                                                        onCyclePriority = { viewModel.cyclePriority(it) },
+                                                        onPromoteToFocus = { id -> heroTask?.let { viewModel.moveTask(id, it.id) } },
+                                                        onEdit = { editingTask = it }
+                                                    )
+                                                }
+                                            } else if (remainingTasks.isNotEmpty()) {
+                                                val (headerTitle, headerIcon, headerTint) = when (activeFilter) {
+                                                    TodoFilter.HIGH_PRIORITY -> Triple("High Priority", Icons.Outlined.Checklist, Color(0xFFEF5350))
+                                                    TodoFilter.DUE_TODAY -> Triple("Due Today", Icons.Outlined.Schedule, null)
+                                                    TodoFilter.NEARBY -> Triple("Nearby Places", Icons.Outlined.LocationOn, null)
+                                                    TodoFilter.ALL, TodoFilter.DONE, TodoFilter.STATS -> Triple("Tasks", Icons.Outlined.Checklist, null)
+                                                }
+                                                item(key = "header_filter_${activeFilter.name}") {
+                                                    ChronoSectionHeader(
+                                                        title = headerTitle,
+                                                        count = remainingTasks.size,
+                                                        icon = headerIcon,
+                                                        iconTint = headerTint ?: if (activeFilter == TodoFilter.NEARBY) {
+                                                            MaterialTheme.colorScheme.primary
+                                                        } else {
+                                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                                        },
+                                                        modifier = Modifier.animateItem(
+                                                            placementSpec = FluidSpringPhysics.fluidSpring()
+                                                        )
+                                                    )
+                                                }
+                                                todoTaskItems(
+                                                    tasks = remainingTasks,
+                                                    heroTaskId = heroTask?.id,
+                                                    staleTaskIds = staleTaskIds,
+                                                    nearbyNowTaskIds = nearbyNowTaskIds,
+                                                    forceNearby = activeFilter == TodoFilter.NEARBY,
+                                                    dragDropState = dragDropState,
                                                     onComplete = { viewModel.completeTask(it) },
                                                     onDelete = { viewModel.deleteTask(it) },
                                                     onCyclePriority = { viewModel.cyclePriority(it) },
-                                                    onClick = { editingTask = task },
-                                                    onMoveUp = if (index > 0) {
-                                                        { viewModel.moveTask(task.id, anytimeTasks[index - 1].id) }
-                                                    } else if (heroTask != null && task.id == remainingTasks.firstOrNull()?.id) {
-                                                        { viewModel.moveTask(task.id, heroTask.id) }
-                                                    } else null,
-                                                    onMoveDown = if (index < anytimeTasks.size - 1) {
-                                                        { viewModel.moveTask(task.id, anytimeTasks[index + 1].id) }
-                                                    } else null
-                                                )
-                                            }
-                                        }
-                                    } else if (uiState.filter == TodoFilter.HIGH_PRIORITY) {
-                                        if (remainingTasks.isNotEmpty()) {
-                                            item(key = "header_chrono_high_priority") {
-                                                ChronoSectionHeader(
-                                                    title = "High Priority",
-                                                    count = remainingTasks.size,
-                                                    icon = Icons.Outlined.Checklist,
-                                                    iconTint = Color(0xFFEF5350)
-                                                )
-                                            }
-                                            itemsIndexed(remainingTasks, key = { _, it -> it.id }) { index, task ->
-                                                TodoItemRow(
-                                                    task = task,
-                                                    isStale = staleTaskIds.contains(task.id),
-                                                    isNearbyNow = nearbyNowTaskIds.contains(task.id),
-                                                    onComplete = { viewModel.completeTask(it) },
-                                                    onDelete = { viewModel.deleteTask(it) },
-                                                    onCyclePriority = { viewModel.cyclePriority(it) },
-                                                    onClick = { editingTask = task },
-                                                    onMoveUp = if (index > 0) {
-                                                        { viewModel.moveTask(task.id, remainingTasks[index - 1].id) }
-                                                    } else if (heroTask != null) {
-                                                        { viewModel.moveTask(task.id, heroTask.id) }
-                                                    } else null,
-                                                    onMoveDown = if (index < remainingTasks.size - 1) {
-                                                        { viewModel.moveTask(task.id, remainingTasks[index + 1].id) }
-                                                    } else null
-                                                )
-                                            }
-                                        }
-                                    } else if (uiState.filter == TodoFilter.DUE_TODAY) {
-                                        if (remainingTasks.isNotEmpty()) {
-                                            item(key = "header_chrono_duetoday") {
-                                                ChronoSectionHeader(
-                                                    title = "Due Today",
-                                                    count = remainingTasks.size,
-                                                    icon = Icons.Outlined.Schedule
-                                                )
-                                            }
-                                            itemsIndexed(remainingTasks, key = { _, it -> it.id }) { index, task ->
-                                                TodoItemRow(
-                                                    task = task,
-                                                    isStale = staleTaskIds.contains(task.id),
-                                                    isNearbyNow = nearbyNowTaskIds.contains(task.id),
-                                                    onComplete = { viewModel.completeTask(it) },
-                                                    onDelete = { viewModel.deleteTask(it) },
-                                                    onCyclePriority = { viewModel.cyclePriority(it) },
-                                                    onClick = { editingTask = task },
-                                                    onMoveUp = if (index > 0) {
-                                                        { viewModel.moveTask(task.id, remainingTasks[index - 1].id) }
-                                                    } else if (heroTask != null) {
-                                                        { viewModel.moveTask(task.id, heroTask.id) }
-                                                    } else null,
-                                                    onMoveDown = if (index < remainingTasks.size - 1) {
-                                                        { viewModel.moveTask(task.id, remainingTasks[index + 1].id) }
-                                                    } else null
-                                                )
-                                            }
-                                        }
-                                    } else if (uiState.filter == TodoFilter.NEARBY) {
-                                        if (remainingTasks.isNotEmpty()) {
-                                            item(key = "header_chrono_nearby_only") {
-                                                ChronoSectionHeader(
-                                                    title = "Nearby Places",
-                                                    count = remainingTasks.size,
-                                                    icon = Icons.Outlined.LocationOn,
-                                                    iconTint = MaterialTheme.colorScheme.primary
-                                                )
-                                            }
-                                            itemsIndexed(remainingTasks, key = { _, it -> it.id }) { index, task ->
-                                                TodoItemRow(
-                                                    task = task,
-                                                    isStale = staleTaskIds.contains(task.id),
-                                                    isNearbyNow = true,
-                                                    onComplete = { viewModel.completeTask(it) },
-                                                    onDelete = { viewModel.deleteTask(it) },
-                                                    onCyclePriority = { viewModel.cyclePriority(it) },
-                                                    onClick = { editingTask = task },
-                                                    onMoveUp = if (index > 0) {
-                                                        { viewModel.moveTask(task.id, remainingTasks[index - 1].id) }
-                                                    } else if (heroTask != null) {
-                                                        { viewModel.moveTask(task.id, heroTask.id) }
-                                                    } else null,
-                                                    onMoveDown = if (index < remainingTasks.size - 1) {
-                                                        { viewModel.moveTask(task.id, remainingTasks[index + 1].id) }
-                                                    } else null
+                                                    onPromoteToFocus = { id -> heroTask?.let { viewModel.moveTask(id, it.id) } },
+                                                    onEdit = { editingTask = it }
                                                 )
                                             }
                                         }
@@ -763,6 +757,50 @@ fun TodoScreen(
                 }
             }
         }
+    }
+}
+
+private fun LazyListScope.todoTaskItems(
+    tasks: List<TodoItem>,
+    heroTaskId: Long?,
+    staleTaskIds: Set<Long>,
+    nearbyNowTaskIds: Set<Long>,
+    forceNearby: Boolean,
+    dragDropState: TodoDragDropState,
+    onComplete: (TodoItem) -> Unit,
+    onDelete: (TodoItem) -> Unit,
+    onCyclePriority: (TodoItem) -> Unit,
+    onPromoteToFocus: (Long) -> Unit,
+    onEdit: (TodoItem) -> Unit
+) {
+    items(tasks, key = { it.id }) { task ->
+        val isDragging = dragDropState.draggingItemId == task.id
+        TodoItemRow(
+            task = task,
+            isStale = staleTaskIds.contains(task.id),
+            isNearbyNow = forceNearby || nearbyNowTaskIds.contains(task.id),
+            onComplete = onComplete,
+            onDelete = onDelete,
+            onCyclePriority = onCyclePriority,
+            onPromoteToFocus = if (heroTaskId != null && task.id != heroTaskId) {
+                { onPromoteToFocus(task.id) }
+            } else null,
+            isDragging = isDragging,
+            dragOffsetY = if (isDragging) dragDropState.dragOffsetY else 0f,
+            onDragStart = { dragDropState.onDragStart(task.id) },
+            onDrag = { deltaY -> dragDropState.onDrag(deltaY) },
+            onDragEnd = { dragDropState.onDragEnd() },
+            onClick = { onEdit(task) },
+            modifier = if (isDragging) {
+                Modifier
+            } else {
+                Modifier.animateItem(
+                    fadeInSpec = FluidSpringPhysics.fluidSpring(),
+                    placementSpec = FluidSpringPhysics.fluidSpring(),
+                    fadeOutSpec = FluidSpringPhysics.criticallyDampedSpring()
+                )
+            }
+        )
     }
 }
 

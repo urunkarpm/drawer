@@ -194,9 +194,11 @@ fun AllAppsDrawer(
     DrawerTheme(darkTheme = isDrawerDark) {
         // ponytail: Persistent hardware-accelerated drawer composition with zero-allocation graphicsLayer translation; eliminates 150-250ms composition stall on open for 120 FPS buttery-smooth entrance; ceiling: 1D vertical spring translation; upgrade path: AnchoredDraggableState.
         val drawerProgress = remember { Animatable(if (visible) 1f else 0f) }
+        val gridState = rememberLazyGridState()
 
         LaunchedEffect(visible) {
             if (visible) {
+                gridState.scrollToItem(0)
                 drawerProgress.animateTo(
                     targetValue = 1f,
                     animationSpec = FluidSpringPhysics.fluidSpring(dampingRatio = 0.85f, stiffness = 650f)
@@ -206,6 +208,7 @@ fun AllAppsDrawer(
                     targetValue = 0f,
                     animationSpec = FluidSpringPhysics.criticallyDampedSpring(stiffness = 550f)
                 )
+                gridState.scrollToItem(0)
             }
         }
 
@@ -215,7 +218,6 @@ fun AllAppsDrawer(
         val density = LocalDensity.current
         val screenHeightPx = with(density) { configuration.screenHeightDp.dp.toPx() }
 
-        val gridState = rememberLazyGridState()
         val coroutineScope = rememberCoroutineScope()
         var activeScrubLetter by remember { mutableStateOf<String?>(null) }
         var scrollJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }

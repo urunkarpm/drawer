@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.Restore
 import androidx.compose.material3.AlertDialog
@@ -40,6 +41,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.urunkarpm.drawer.core.designsystem.animation.FluidSpringPhysics
 import com.urunkarpm.drawer.core.model.TodoItem
 import java.time.Instant
 import java.time.LocalDate
@@ -183,7 +185,12 @@ fun DoneListPage(
                         DoneItemRow(
                             task = task,
                             onRestore = { onRestore(task) },
-                            onDelete = { onDelete(task) }
+                            onDelete = { onDelete(task) },
+                            modifier = Modifier.animateItem(
+                                fadeInSpec = FluidSpringPhysics.fluidSpring(),
+                                placementSpec = FluidSpringPhysics.fluidSpring(),
+                                fadeOutSpec = FluidSpringPhysics.criticallyDampedSpring()
+                            )
                         )
                     }
                 }

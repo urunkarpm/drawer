@@ -96,7 +96,7 @@ class TodoViewModel @Inject constructor(
 
         // Filter and sort open tasks
         val filteredList = when (filter) {
-            TodoFilter.ALL, TodoFilter.STATS -> openList
+            TodoFilter.ALL, TodoFilter.STATS, TodoFilter.DONE -> openList
             TodoFilter.HIGH_PRIORITY -> openList.filter { it.priority == TodoPriority.HIGH }
             TodoFilter.NEARBY -> {
                 if (location != null) {
@@ -108,21 +108,18 @@ class TodoViewModel @Inject constructor(
                 }
             }
             TodoFilter.DUE_TODAY -> openList.filter { TodoUtils.isDueToday(it.deadlineUtc, it.deadlineZoneId, now) }
-            TodoFilter.DONE -> emptyList()
         }
 
         // Rule 4: Put stale tasks and tasks at current place at top, respecting manual order
         val orderMap = customOrder.withIndex().associate { it.value to it.index }
-        val sortedOpenTasks = if (filter != TodoFilter.DONE) {
-            filteredList.sortedWith(
-                compareBy<TodoItem> { orderMap[it.id] ?: Int.MAX_VALUE }
-                    .thenByDescending { nearbyNowTasks.contains(it) }
-                    .thenByDescending { staleTasks.contains(it) }
-                    .thenByDescending { it.priority == TodoPriority.HIGH }
-                    .thenBy { it.deadlineUtc ?: Long.MAX_VALUE }
-                    .thenByDescending { it.createdAt }
-            )
-        } else emptyList()
+        val sortedOpenTasks = filteredList.sortedWith(
+            compareBy<TodoItem> { orderMap[it.id] ?: Int.MAX_VALUE }
+                .thenByDescending { nearbyNowTasks.contains(it) }
+                .thenByDescending { staleTasks.contains(it) }
+                .thenByDescending { it.priority == TodoPriority.HIGH }
+                .thenBy { it.deadlineUtc ?: Long.MAX_VALUE }
+                .thenByDescending { it.createdAt }
+        )
 
         val stats = TodoStatsCalculator.calculate(openList, doneList, now)
 

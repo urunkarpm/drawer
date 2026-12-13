@@ -1,7 +1,12 @@
 package com.urunkarpm.drawer.feature.todo.component
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,39 +19,47 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.draw.clip
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.filled.DragHandle
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.VerticalAlignTop
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import com.urunkarpm.drawer.core.designsystem.component.LocalMonochromeIcons
-import com.urunkarpm.drawer.core.designsystem.haptics.LocalCrispHaptics
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import com.urunkarpm.drawer.core.common.util.TodoUtils
+import com.urunkarpm.drawer.core.designsystem.animation.FluidSpringPhysics
+import com.urunkarpm.drawer.core.designsystem.component.LocalMonochromeIcons
+import com.urunkarpm.drawer.core.designsystem.haptics.LocalCrispHaptics
 import com.urunkarpm.drawer.core.model.TodoItem
 import com.urunkarpm.drawer.core.model.TodoPriority
 import com.urunkarpm.drawer.core.model.TodoStatus
 
-// ponytail: direct card without horizontal swipe gestures to avoid launcher drawer page-drag conflicts; ceiling: tap-to-complete only; upgrade path: long-press contextual action menu.
 @Composable
 fun TodoItemRow(
     task: TodoItem,
@@ -55,8 +68,12 @@ fun TodoItemRow(
     onComplete: (TodoItem) -> Unit,
     onDelete: ((TodoItem) -> Unit)? = null,
     onCyclePriority: ((TodoItem) -> Unit)? = null,
-    onMoveUp: (() -> Unit)? = null,
-    onMoveDown: (() -> Unit)? = null,
+    onPromoteToFocus: (() -> Unit)? = null,
+    isDragging: Boolean = false,
+    dragOffsetY: Float = 0f,
+    onDragStart: (() -> Unit)? = null,
+    onDrag: ((Float) -> Unit)? = null,
+    onDragEnd: (() -> Unit)? = null,
     onClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
@@ -64,20 +81,12 @@ fun TodoItemRow(
     val isMonochrome = LocalMonochromeIcons.current
     val now = System.currentTimeMillis()
     val isOverdue = TodoUtils.isOverdue(task.deadlineUtc, now)
+    val cardInteraction = remember { MutableInteractionSource() }
+    var showMenu by remember { mutableStateOf(false) }
 
-    // ponytail: adapts priority indicators to subtle high-contrast tonal grayscale in Monochrome Vibe mode.
-    val priorityColor = if (isMonochrome) {
-        when (task.priority) {
-            TodoPriority.HIGH -> MaterialTheme.colorScheme.onSurface
-            TodoPriority.NORMAL -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
-            TodoPriority.LOW -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f)
-        }
-    } else {
-        when (task.priority) {
-            TodoPriority.HIGH -> Color(0xFFEF5350)   // Red
-            TodoPriority.NORMAL -> Color(0xFF4CAF50) // Green
-            TodoPriority.LOW -> Color(0xFF29B6F6)    // Blue
-        }
+    val priorityColor = rememberAnimatedPriorityColor(task.priority, isMonochrome)
+    val (isCompleting, triggerComplete) = rememberCompletionSequence(task.id) {
+        onComplete(task)
     }
 
     val formattedDeadline = remember(task.deadlineUtc, task.deadlineZoneId) {
@@ -86,276 +95,364 @@ fun TodoItemRow(
         TodoUtils.formatDeadline(utc, task.deadlineZoneId)
     }
 
+    val targetContainerColor = when {
+        isDragging -> MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.94f)
+        isNearbyNow -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.32f)
+        isStale || isOverdue -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.20f)
+        task.priority == TodoPriority.HIGH && task.status == TodoStatus.OPEN -> {
+            if (isMonochrome) MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.70f)
+            else Color(0xFFEF5350).copy(alpha = 0.08f)
+        }
+        else -> MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.70f)
+    }
+    val containerColor by animateColorAsState(
+        targetValue = targetContainerColor,
+        animationSpec = FluidSpringPhysics.fluidSpring(),
+        label = "rowContainerColor"
+    )
+
+    val targetBorderColor = when {
+        isDragging -> MaterialTheme.colorScheme.primary.copy(alpha = 0.75f)
+        isNearbyNow -> MaterialTheme.colorScheme.primary.copy(alpha = 0.40f)
+        isStale || isOverdue -> MaterialTheme.colorScheme.error.copy(alpha = 0.40f)
+        task.status == TodoStatus.DONE -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.20f)
+        task.priority == TodoPriority.HIGH -> priorityColor.copy(alpha = 0.45f)
+        else -> priorityColor.copy(alpha = 0.28f)
+    }
+    val borderColor by animateColorAsState(
+        targetValue = targetBorderColor,
+        animationSpec = FluidSpringPhysics.fluidSpring(),
+        label = "rowBorderColor"
+    )
+
+    val dragScale by animateFloatAsState(
+        targetValue = if (isDragging) 1.03f else 1f,
+        animationSpec = FluidSpringPhysics.fluidSpring(dampingRatio = 0.72f, stiffness = 500f),
+        label = "rowDragScale"
+    )
+    val dragElevation by animateDpAsState(
+        targetValue = if (isDragging) 10.dp else 0.dp,
+        animationSpec = FluidSpringPhysics.fluidSpring(),
+        label = "rowDragElevation"
+    )
+    val completingAlpha by animateFloatAsState(
+        targetValue = if (isCompleting) 0.55f else 1f,
+        animationSpec = FluidSpringPhysics.criticallyDampedSpring(),
+        label = "rowCompletingAlpha"
+    )
+
+    val dragModifier = if (onDragStart != null && onDrag != null && onDragEnd != null) {
+        Modifier.pointerInput(task.id) {
+            detectDragGesturesAfterLongPress(
+                onDragStart = {
+                    crispHaptics.confirm()
+                    onDragStart()
+                },
+                onDrag = { change, dragAmount ->
+                    change.consume()
+                    onDrag(dragAmount.y)
+                },
+                onDragEnd = { onDragEnd() },
+                onDragCancel = { onDragEnd() }
+            )
+        }
+    } else {
+        Modifier
+    }
+
     Card(
         onClick = {
             crispHaptics.click()
             onClick?.invoke()
         },
+        interactionSource = cardInteraction,
         shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = when {
-                isNearbyNow -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.32f)
-                isStale || isOverdue -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.20f)
-                task.priority == TodoPriority.HIGH && task.status == TodoStatus.OPEN -> {
-                    if (isMonochrome) MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.70f)
-                    else Color(0xFFEF5350).copy(alpha = 0.08f)
-                }
-                else -> MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.70f)
-            }
-        ),
-        border = BorderStroke(
-            1.dp,
-            when {
-                isNearbyNow -> MaterialTheme.colorScheme.primary.copy(alpha = 0.40f)
-                isStale || isOverdue -> MaterialTheme.colorScheme.error.copy(alpha = 0.40f)
-                task.status == TodoStatus.DONE -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.20f)
-                task.priority == TodoPriority.HIGH -> priorityColor.copy(alpha = 0.45f)
-                else -> priorityColor.copy(alpha = 0.28f)
-            }
-        ),
+        colors = CardDefaults.cardColors(containerColor = containerColor),
+        border = BorderStroke(if (isDragging) 1.5.dp else 1.dp, borderColor),
+        elevation = CardDefaults.cardElevation(defaultElevation = dragElevation),
         modifier = modifier
             .fillMaxWidth()
+            .zIndex(if (isDragging) 1f else 0f)
+            .graphicsLayer {
+                translationY = if (isDragging) dragOffsetY else 0f
+                scaleX = dragScale
+                scaleY = dragScale
+            }
+            .then(dragModifier)
+            .elasticPressScale(cardInteraction)
+            .alpha(completingAlpha)
             .padding(horizontal = 4.dp, vertical = 3.dp)
     ) {
-                Row(
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 10.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            // Left Priority Accent Stripe
+            if (task.status == TodoStatus.OPEN) {
+                Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 10.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                        .width(3.5.dp)
+                        .height(32.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(priorityColor)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+            }
+
+            // Animated Ring-to-Check Completion Control
+            TodoCompletionCheckbox(
+                isDone = task.status == TodoStatus.DONE,
+                isCompleting = isCompleting,
+                priorityColor = priorityColor,
+                isMonochrome = isMonochrome,
+                onToggle = triggerComplete
+            )
+
+            Spacer(modifier = Modifier.width(6.dp))
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                // Title + Badges
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    // Left Priority Accent Stripe
-                    if (task.status == TodoStatus.OPEN) {
-                        Box(
-                            modifier = Modifier
-                                .width(3.5.dp)
-                                .height(32.dp)
-                                .clip(RoundedCornerShape(2.dp))
-                                .background(priorityColor)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                    }
-
-                    // Completion Checkmark
-                    IconButton(
-                        onClick = {
-                            crispHaptics.confirm()
-                            onComplete(task)
+                    val strike = task.status == TodoStatus.DONE || isCompleting
+                    Text(
+                        text = task.title,
+                        style = MaterialTheme.typography.bodyLarge.copy(
+                            fontWeight = when (task.priority) {
+                                TodoPriority.HIGH -> FontWeight.Bold
+                                TodoPriority.NORMAL -> FontWeight.SemiBold
+                                TodoPriority.LOW -> FontWeight.Medium
+                            },
+                            textDecoration = if (strike) TextDecoration.LineThrough else TextDecoration.None
+                        ),
+                        color = when {
+                            strike -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
+                            isOverdue -> MaterialTheme.colorScheme.error
+                            else -> MaterialTheme.colorScheme.onSurface
                         },
-                        modifier = Modifier.size(36.dp)
-                    ) {
-                        // ponytail: simple check mark (red = open, green = done; in monochrome mode: onSurfaceVariant / primary); ceiling: binary status without custom iconography; upgrade path: multi-state custom check animation.
-                        val checkmarkTint = if (isMonochrome) {
-                            if (task.status == TodoStatus.DONE) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                        } else {
-                            if (task.status == TodoStatus.DONE) Color(0xFF4CAF50) else Color(0xFFEF5350)
-                        }
-                        Icon(
-                            imageVector = Icons.Default.Check,
-                            contentDescription = "Complete task",
-                            tint = checkmarkTint,
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
 
-                    Spacer(modifier = Modifier.width(6.dp))
-
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        // Title + Badges
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    if (isStale && task.status == TodoStatus.OPEN) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.error,
+                            shape = RoundedCornerShape(6.dp)
                         ) {
                             Text(
-                                text = task.title,
-                                style = MaterialTheme.typography.bodyLarge.copy(
-                                    fontWeight = when (task.priority) {
-                                        TodoPriority.HIGH -> FontWeight.Bold
-                                        TodoPriority.NORMAL -> FontWeight.SemiBold
-                                        TodoPriority.LOW -> FontWeight.Medium
-                                    },
-                                    textDecoration = if (task.status == TodoStatus.DONE) TextDecoration.LineThrough else TextDecoration.None
-                                ),
-                                color = when {
-                                    task.status == TodoStatus.DONE -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
-                                    isOverdue -> MaterialTheme.colorScheme.error
-                                    else -> MaterialTheme.colorScheme.onSurface
-                                },
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false)
+                                text = "Stale",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onError,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                             )
-
-                            if (isStale && task.status == TodoStatus.OPEN) {
-                                Surface(
-                                    color = MaterialTheme.colorScheme.error,
-                                    shape = RoundedCornerShape(6.dp)
-                                ) {
-                                    Text(
-                                        text = "Stale",
-                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                        color = MaterialTheme.colorScheme.onError,
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                    )
-                                }
-                            }
-
-                            if (isNearbyNow && task.status == TodoStatus.OPEN) {
-                                Surface(
-                                    color = MaterialTheme.colorScheme.primary,
-                                    shape = RoundedCornerShape(6.dp)
-                                ) {
-                                    Text(
-                                        text = "Nearby",
-                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                        color = MaterialTheme.colorScheme.onPrimary,
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                    )
-                                }
-                            }
-
-                            // Interactive Priority Pill for all open tasks
-                            // ponytail: interactive priority pill cycling Normal -> High -> Low on tap; ceiling: in-row toggle; upgrade path: long-press priority picker menu.
-                            if (task.status == TodoStatus.OPEN) {
-                                Surface(
-                                    onClick = {
-                                        crispHaptics.tick()
-                                        onCyclePriority?.invoke(task)
-                                    },
-                                    color = priorityColor.copy(alpha = 0.16f),
-                                    border = BorderStroke(1.dp, priorityColor.copy(alpha = 0.45f)),
-                                    shape = RoundedCornerShape(8.dp)
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(6.dp)
-                                                .clip(CircleShape)
-                                                .background(priorityColor)
-                                        )
-                                        Text(
-                                            text = when (task.priority) {
-                                                TodoPriority.HIGH -> "High"
-                                                TodoPriority.NORMAL -> "Normal"
-                                                TodoPriority.LOW -> "Low"
-                                            },
-                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                            color = priorityColor
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
-                        // Note if present
-                        val note = task.note
-                        if (!note.isNullOrBlank()) {
-                            Text(
-                                text = note,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-
-                        // Place name and Deadline Row
-                        val placeName = task.placeName
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            if (!placeName.isNullOrBlank()) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.LocationOn,
-                                        contentDescription = null,
-                                        tint = if (isNearbyNow) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                    Text(
-                                        text = placeName,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = if (isNearbyNow) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-
-                            if (formattedDeadline != null) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Schedule,
-                                        contentDescription = null,
-                                        tint = if (isOverdue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outline,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                    Text(
-                                        text = formattedDeadline,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = if (isOverdue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outline
-                                    )
-                                }
-                            }
                         }
                     }
 
-                    // Move Up / Move Down buttons
-                    if (onMoveUp != null || onMoveDown != null) {
-                        Column(
-                            verticalArrangement = Arrangement.Center,
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier.padding(start = 2.dp)
+                    if (isNearbyNow && task.status == TodoStatus.OPEN) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.primary,
+                            shape = RoundedCornerShape(6.dp)
                         ) {
-                            IconButton(
-                                onClick = {
-                                    crispHaptics.tick()
-                                    onMoveUp?.invoke()
-                                },
-                                enabled = onMoveUp != null,
-                                modifier = Modifier.size(26.dp)
+                            Text(
+                                text = "Nearby",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+
+                    // Interactive Priority Pill
+                    if (task.status == TodoStatus.OPEN) {
+                        val pillInteraction = remember { MutableInteractionSource() }
+                        Surface(
+                            onClick = {
+                                crispHaptics.tick()
+                                onCyclePriority?.invoke(task)
+                            },
+                            interactionSource = pillInteraction,
+                            color = priorityColor.copy(alpha = 0.16f),
+                            border = BorderStroke(1.dp, priorityColor.copy(alpha = 0.45f)),
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier.elasticPressScale(pillInteraction, pressedScale = 0.90f)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                Icon(
-                                    imageVector = Icons.Default.KeyboardArrowUp,
-                                    contentDescription = "Move task up",
-                                    tint = if (onMoveUp != null) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f)
-                                    else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.20f),
-                                    modifier = Modifier.size(18.dp)
+                                Box(
+                                    modifier = Modifier
+                                        .size(6.dp)
+                                        .clip(CircleShape)
+                                        .background(priorityColor)
                                 )
-                            }
-                            IconButton(
-                                onClick = {
-                                    crispHaptics.tick()
-                                    onMoveDown?.invoke()
-                                },
-                                enabled = onMoveDown != null,
-                                modifier = Modifier.size(26.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.KeyboardArrowDown,
-                                    contentDescription = "Move task down",
-                                    tint = if (onMoveDown != null) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f)
-                                    else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.20f),
-                                    modifier = Modifier.size(18.dp)
+                                Text(
+                                    text = when (task.priority) {
+                                        TodoPriority.HIGH -> "High"
+                                        TodoPriority.NORMAL -> "Normal"
+                                        TodoPriority.LOW -> "Low"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                    color = priorityColor
                                 )
                             }
                         }
                     }
                 }
+
+                // Note if present
+                val note = task.note
+                if (!note.isNullOrBlank()) {
+                    Text(
+                        text = note,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                // Place name and Deadline Row
+                val placeName = task.placeName
+                if (!placeName.isNullOrBlank() || formattedDeadline != null) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        if (!placeName.isNullOrBlank()) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.LocationOn,
+                                    contentDescription = null,
+                                    tint = if (isNearbyNow) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = placeName,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (isNearbyNow) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+
+                        if (formattedDeadline != null) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Schedule,
+                                    contentDescription = null,
+                                    tint = if (isOverdue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outline,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = formattedDeadline,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (isOverdue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outline
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Subtle drag indicator + contextual actions menu
+            if (onDragStart != null || onPromoteToFocus != null || onDelete != null) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (onDragStart != null) {
+                        Icon(
+                            imageVector = Icons.Default.DragHandle,
+                            contentDescription = "Long press to reorder",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(
+                                alpha = if (isDragging) 0.9f else 0.35f
+                            ),
+                            modifier = Modifier
+                                .padding(horizontal = 2.dp)
+                                .size(16.dp)
+                        )
+                    }
+
+                    if (onPromoteToFocus != null || onDelete != null) {
+                        Box {
+                            IconButton(
+                                onClick = {
+                                    crispHaptics.tick()
+                                    showMenu = true
+                                },
+                                modifier = Modifier.size(28.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.MoreVert,
+                                    contentDescription = "Task actions",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+
+                            DropdownMenu(
+                                expanded = showMenu,
+                                onDismissRequest = { showMenu = false }
+                            ) {
+                                if (onPromoteToFocus != null) {
+                                    DropdownMenuItem(
+                                        text = { Text("Focus now") },
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = Icons.Outlined.VerticalAlignTop,
+                                                contentDescription = null
+                                            )
+                                        },
+                                        onClick = {
+                                            showMenu = false
+                                            crispHaptics.confirm()
+                                            onPromoteToFocus()
+                                        }
+                                    )
+                                }
+                                if (onDelete != null) {
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                "Delete",
+                                                color = MaterialTheme.colorScheme.error
+                                            )
+                                        },
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = Icons.Outlined.DeleteOutline,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.error
+                                            )
+                                        },
+                                        onClick = {
+                                            showMenu = false
+                                            crispHaptics.confirm()
+                                            onDelete(task)
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
-
-
+}

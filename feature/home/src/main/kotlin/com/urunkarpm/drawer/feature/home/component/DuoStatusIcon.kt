@@ -871,6 +871,7 @@ fun DuoStatusIcon(
     val inactiveBatteryColor = if (isCharging) chargingGreen.copy(alpha = if (isLightDisplay) 0.35f else 0.20f) else inactiveColor
     val rawAlertRed = if (isLightDisplay) Color(0xFFDC2626) else Color(0xFFFF3B30)
     val alertRed = if (isMonochrome) rawAlertRed.toMonochrome() else rawAlertRed
+    val wifiDisabledGrey = if (isLightDisplay) Color(0xFF64748B).copy(alpha = 0.48f) else Color(0xFF94A3B8).copy(alpha = 0.36f)
 
     // ponytail: Surface-aware contrast engine for expanded telemetry card; ceiling: two-tier dark/light token derivation; upgrade path: full Material 3 dynamic color scheme harmonizer.
     val palette = remember(cinematicPaletteId) { CinematicPalettes.find(cinematicPaletteId) }
@@ -1166,9 +1167,9 @@ fun DuoStatusIcon(
                     )
                     wedgePath.close()
 
-                    val topWifiColor = if (!status.isWifiConnected) alertRed else if (isTopActive) activeColor else inactiveColor
-                    val midWifiColor = if (!status.isWifiConnected) alertRed else if (isMidActive) activeColor else inactiveColor
-                    val baseWifiColor = if (!status.isWifiConnected) alertRed else if (isBaseActive) activeColor else inactiveColor
+                    val topWifiColor = if (!status.isWifiConnected) wifiDisabledGrey else if (isTopActive) activeColor else inactiveColor
+                    val midWifiColor = if (!status.isWifiConnected) wifiDisabledGrey else if (isMidActive) activeColor else inactiveColor
+                    val baseWifiColor = if (!status.isWifiConnected) wifiDisabledGrey else if (isBaseActive) activeColor else inactiveColor
 
                     drawArc(
                         color = shadowColor,
@@ -1465,7 +1466,7 @@ fun DuoStatusIcon(
                                 Icon(
                                     imageVector = if (status.isWifiConnected) Icons.Default.Wifi else Icons.Default.WifiOff,
                                     contentDescription = null,
-                                    tint = if (status.isWifiConnected) cardTitleColor else cardAlertRed,
+                                    tint = if (status.isWifiConnected) cardTitleColor else cardTertiaryColor,
                                     modifier = Modifier.size(15.dp)
                                 )
                                 Text(
@@ -1491,7 +1492,7 @@ fun DuoStatusIcon(
                                 fontFamily = LocalHeaderFontFamily.current,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = if (status.isWifiConnected) cardTitleColor else cardAlertRed,
+                                color = if (status.isWifiConnected) cardTitleColor else cardTertiaryColor,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
