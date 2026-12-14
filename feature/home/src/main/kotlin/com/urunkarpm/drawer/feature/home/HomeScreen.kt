@@ -964,7 +964,10 @@ fun HomeScreen(
                             scaleY = homeScale.value
                             alpha = homeAlpha.value
                         }
-                        .windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.displayCutout))
+                        .windowInsetsPadding(
+                            if (uiState.hideStatusBar) WindowInsets.displayCutout
+                            else WindowInsets.statusBars.union(WindowInsets.displayCutout)
+                        )
                         .navigationBarsPadding(),
                     contentAlignment = Alignment.TopCenter
                 ) {
@@ -1502,7 +1505,10 @@ fun HomeScreen(
                         },
                         modifier = Modifier
                             .fillMaxSize()
-                            .windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.displayCutout))
+                            .windowInsetsPadding(
+                                if (uiState.hideStatusBar) WindowInsets.displayCutout
+                                else WindowInsets.statusBars.union(WindowInsets.displayCutout)
+                            )
                             .navigationBarsPadding()
                     )
                 }

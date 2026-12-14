@@ -111,6 +111,7 @@ import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.urunkarpm.drawer.core.designsystem.animation.FluidSpringPhysics
+import com.urunkarpm.drawer.core.designsystem.animation.rememberMotionEnabled
 import com.urunkarpm.drawer.core.designsystem.component.AppIconImage
 import com.urunkarpm.drawer.core.designsystem.theme.DrawerTheme
 import com.urunkarpm.drawer.core.designsystem.theme.LocalHeaderFontFamily
@@ -583,9 +584,38 @@ fun HiddenVaultDrawer(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
+                                val vaultMotionEnabled = rememberMotionEnabled()
+                                val lockReveal = remember { Animatable(if (vaultMotionEnabled) 0f else 1f) }
+                                LaunchedEffect(isOpen, vaultMotionEnabled) {
+                                    if (!vaultMotionEnabled) {
+                                        lockReveal.snapTo(1f)
+                                    } else if (isOpen) {
+                                        lockReveal.snapTo(0f)
+                                        lockReveal.animateTo(
+                                            targetValue = 1f,
+                                            animationSpec = FluidSpringPhysics.fluidSpring(
+                                                dampingRatio = 0.72f,
+                                                stiffness = 440f
+                                            )
+                                        )
+                                    }
+                                }
                                 Box(
                                     modifier = Modifier
                                         .size(38.dp)
+                                        .then(
+                                            if (lockReveal.value < 0.999f) {
+                                                Modifier.graphicsLayer {
+                                                    val p = lockReveal.value
+                                                    val s = 0.82f + 0.18f * p
+                                                    scaleX = s
+                                                    scaleY = s
+                                                    rotationZ = (1f - p) * -10f
+                                                }
+                                            } else {
+                                                Modifier
+                                            }
+                                        )
                                         .clip(RoundedCornerShape(12.dp))
                                         .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f))
                                         .border(

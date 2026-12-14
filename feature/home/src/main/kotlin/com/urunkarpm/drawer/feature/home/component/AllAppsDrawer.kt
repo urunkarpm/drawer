@@ -103,6 +103,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import com.urunkarpm.drawer.core.designsystem.animation.FluidSpringPhysics
+import com.urunkarpm.drawer.core.designsystem.animation.rememberMotionEnabled
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -716,6 +717,7 @@ fun AllAppsDrawer(
                             Box(modifier = Modifier.fillMaxSize()) {
                                 val hasIndexBar = searchQuery.isBlank() && displayedApps.size > 8
                                 val gridEndPadding = if (hasIndexBar) horizontalPadding + 14.dp else horizontalPadding
+                                val motionEnabled = rememberMotionEnabled()
 
                                 // ponytail: 14dp right clearance when alphabet index rail is active ensures right-thumb scrolling never accidentally triggers scrub jumps; ceiling: 14dp offset; upgrade path: adaptive rail placement.
                                 LazyVerticalGrid(
@@ -741,6 +743,15 @@ fun AllAppsDrawer(
                                             onAppClick = onAppClick,
                                             onAppLongClick = onAppLongClick,
                                             iconLoader = iconLoader,
+                                            modifier = if (motionEnabled) {
+                                                Modifier.animateItem(
+                                                    fadeInSpec = FluidSpringPhysics.criticallyDampedSpring(),
+                                                    fadeOutSpec = FluidSpringPhysics.criticallyDampedSpring(),
+                                                    placementSpec = FluidSpringPhysics.fluidSpring(stiffness = 460f)
+                                                )
+                                            } else {
+                                                Modifier
+                                            },
                                             iconSize = gridIconSize,
                                             itemHorizontalPadding = gridItemPadding,
                                             labelStyle = gridLabelStyle,

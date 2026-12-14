@@ -100,6 +100,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import com.urunkarpm.drawer.core.designsystem.animation.rememberMotionEnabled
 import com.urunkarpm.drawer.core.designsystem.haptics.LocalCrispHaptics
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -947,13 +948,10 @@ private fun GroupCard(
                 visible = group.isExpanded,
                 enter = expandVertically(
                     expandFrom = Alignment.Top,
-                    animationSpec = spring(
-                        dampingRatio = 0.82f,
-                        stiffness = 360f
-                    )
+                    animationSpec = FluidSpringPhysics.criticallyDampedSpring(stiffness = 380f)
                 ) + fadeIn(
                     animationSpec = tween(
-                        durationMillis = 260,
+                        durationMillis = 240,
                         easing = FastOutSlowInEasing
                     )
                 ),
@@ -1085,13 +1083,38 @@ private fun GroupGridLayout(
 ) {
     val effectiveColumns = if (isCompact) 2 else columnCount.coerceIn(2, 6)
     val chunkedApps = remember(apps, effectiveColumns) { apps.chunked(effectiveColumns) }
+    val motionEnabled = rememberMotionEnabled()
+    val slideOffsetPx = with(LocalDensity.current) { 10.dp.toPx() }
     Column(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        chunkedApps.forEach { rowApps ->
+        chunkedApps.forEachIndexed { rowIndex, rowApps ->
+            val rowReveal = remember(rowIndex) { Animatable(if (motionEnabled) 0f else 1f) }
+            LaunchedEffect(rowIndex, motionEnabled) {
+                if (!motionEnabled) {
+                    rowReveal.snapTo(1f)
+                } else {
+                    val delayMs = FluidSpringPhysics.staggerDelayMs(rowIndex, perItemMs = 22, maxDelayMs = 110)
+                    if (delayMs > 0) kotlinx.coroutines.delay(delayMs.toLong())
+                    rowReveal.animateTo(
+                        targetValue = 1f,
+                        animationSpec = FluidSpringPhysics.fluidSpring(stiffness = 440f)
+                    )
+                }
+            }
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = if (rowReveal.value < 0.999f) {
+                    Modifier
+                        .fillMaxWidth()
+                        .graphicsLayer {
+                            val p = rowReveal.value
+                            alpha = p.coerceIn(0f, 1f)
+                            translationY = (1f - p) * slideOffsetPx
+                        }
+                } else {
+                    Modifier.fillMaxWidth()
+                },
                 horizontalArrangement = Arrangement.Start
             ) {
                 rowApps.forEach { app ->

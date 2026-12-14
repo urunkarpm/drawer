@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
@@ -49,6 +50,9 @@ class AppRepository @Inject constructor(
     private val _newlyInstalledApp = MutableSharedFlow<AppInfo>(replay = 0, extraBufferCapacity = 8)
     val newlyInstalledApp: SharedFlow<AppInfo> = _newlyInstalledApp.asSharedFlow()
 
+    private val _iconCacheVersion = MutableStateFlow(0)
+    val iconCacheVersion: StateFlow<Int> = _iconCacheVersion.asStateFlow()
+
     private val iconCache = LruCache<String, Drawable>(500)
     private val activityInfoCache = java.util.concurrent.ConcurrentHashMap<String, android.content.pm.LauncherActivityInfo>()
     private val scope = CoroutineScope(SupervisorJob() + ioDispatcher)
@@ -60,7 +64,14 @@ class AppRepository @Inject constructor(
         }
         preferencesDataSource?.let { prefs ->
             scope.launch {
-                prefs.activeIconPack.collect {
+                prefs.activeIconPack.drop(1).collect {
+                    clearIconCache()
+                }
+            }
+        }
+        iconPackRepositoryProvider?.let { provider ->
+            scope.launch {
+                provider.get().overrides.drop(1).collect {
                     clearIconCache()
                 }
             }
@@ -73,6 +84,7 @@ class AppRepository @Inject constructor(
             val callback = object : LauncherApps.Callback() {
                 override fun onPackageAdded(packageName: String, user: UserHandle) {
                     scope.launch {
+                        evictPackageIcons(packageName)
                         refreshApps()
                         val newApp = _installedApps.value.find { it.packageName == packageName }
                         if (newApp != null) {
@@ -83,22 +95,14 @@ class AppRepository @Inject constructor(
 
                 override fun onPackageRemoved(packageName: String, user: UserHandle) {
                     scope.launch {
-                        val prefix = "$packageName/"
-                        val keysToRemove = iconCache.snapshot().keys.filter { it.startsWith(prefix) }
-                        for (k in keysToRemove) {
-                            iconCache.remove(k)
-                        }
+                        evictPackageIcons(packageName)
                         refreshApps()
                     }
                 }
 
                 override fun onPackageChanged(packageName: String, user: UserHandle) {
                     scope.launch {
-                        val prefix = "$packageName/"
-                        val keysToRemove = iconCache.snapshot().keys.filter { it.startsWith(prefix) }
-                        for (k in keysToRemove) {
-                            iconCache.remove(k)
-                        }
+                        evictPackageIcons(packageName)
                         refreshApps()
                     }
                 }
@@ -242,8 +246,18 @@ class AppRepository @Inject constructor(
     }
 
 
+    private fun evictPackageIcons(packageName: String) {
+        val prefix = "$packageName/"
+        val keysToRemove = iconCache.snapshot().keys.filter { it.startsWith(prefix) }
+        for (k in keysToRemove) {
+            iconCache.remove(k)
+        }
+        _iconCacheVersion.value++
+    }
+
     fun clearIconCache() {
         iconCache.evictAll()
+        _iconCacheVersion.value++
     }
 
     suspend fun getAppIcon(app: AppInfo): Drawable? = withContext(ioDispatcher) {

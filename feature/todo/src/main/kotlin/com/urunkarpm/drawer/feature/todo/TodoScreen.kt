@@ -33,7 +33,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import com.urunkarpm.drawer.core.designsystem.animation.FluidSpringPhysics
 import com.urunkarpm.drawer.feature.todo.component.PullToQuickAddContainer
@@ -91,7 +91,6 @@ import com.urunkarpm.drawer.feature.todo.component.AddTodoBottomSheet
 import com.urunkarpm.drawer.feature.todo.component.DoneListPage
 import com.urunkarpm.drawer.feature.todo.component.PlacePickerBottomSheet
 import com.urunkarpm.drawer.feature.todo.component.TodoFilterChips
-import com.urunkarpm.drawer.feature.todo.component.TodoHeroFocusCard
 import com.urunkarpm.drawer.feature.todo.component.TodoItemRow
 import com.urunkarpm.drawer.feature.todo.component.TodoStatsPage
 
@@ -401,10 +400,6 @@ fun TodoScreen(
                                 )
                             }
                             else -> {
-                                val heroTask = remember(uiState.openTasks) {
-                                    uiState.openTasks.firstOrNull()
-                                }
-
                                 if (uiState.openTasks.isEmpty() && uiState.nearbyNowTasks.isEmpty()) {
                                     Box(
                                         modifier = Modifier
@@ -501,11 +496,9 @@ fun TodoScreen(
                                         }
                                     }
                                 } else {
-                                    val remainingTasks = remember(uiState.openTasks, heroTask) {
-                                        uiState.openTasks.filter { it.id != heroTask?.id }
-                                    }
+                                    val allOpenTasks = uiState.openTasks
 
-                                    val (otherNearbyTasks, todayAndOverdueTasks, upcomingTasks, anytimeTasks) = remember(remainingTasks, nearbyNowTaskIds, activeFilter) {
+                                    val (nearbyTasks, todayAndOverdueTasks, upcomingTasks, anytimeTasks) = remember(allOpenTasks, nearbyNowTaskIds, activeFilter) {
                                         if (activeFilter != TodoFilter.ALL) {
                                             ChronoPartitions(emptyList(), emptyList(), emptyList(), emptyList())
                                         } else {
@@ -515,7 +508,7 @@ fun TodoScreen(
                                             val upcoming = mutableListOf<TodoItem>()
                                             val anytime = mutableListOf<TodoItem>()
 
-                                            for (task in remainingTasks) {
+                                            for (task in allOpenTasks) {
                                                 if (nearbyNowTaskIds.contains(task.id)) {
                                                     nearby.add(task)
                                                     continue
@@ -537,20 +530,20 @@ fun TodoScreen(
 
                                     val sectionById = remember(
                                         activeFilter,
-                                        otherNearbyTasks,
+                                        nearbyTasks,
                                         todayAndOverdueTasks,
                                         upcomingTasks,
                                         anytimeTasks,
-                                        remainingTasks
+                                        allOpenTasks
                                     ) {
                                         buildMap {
                                             if (activeFilter == TodoFilter.ALL) {
-                                                otherNearbyTasks.forEach { put(it.id, 0) }
+                                                nearbyTasks.forEach { put(it.id, 0) }
                                                 todayAndOverdueTasks.forEach { put(it.id, 1) }
                                                 upcomingTasks.forEach { put(it.id, 2) }
                                                 anytimeTasks.forEach { put(it.id, 3) }
                                             } else {
-                                                remainingTasks.forEach { put(it.id, 0) }
+                                                allOpenTasks.forEach { put(it.id, 0) }
                                             }
                                         }
                                     }
@@ -578,40 +571,13 @@ fun TodoScreen(
                                             contentPadding = PaddingValues(top = 4.dp, bottom = 88.dp),
                                             verticalArrangement = Arrangement.spacedBy(4.dp)
                                         ) {
-                                            // 1. Hero Focus Card (single highest priority task anchor)
-                                            if (heroTask != null) {
-                                                item(key = "hero_focus_${heroTask.id}") {
-                                                    Column(
-                                                        modifier = Modifier
-                                                            .fillMaxWidth()
-                                                            .animateItem(
-                                                                fadeInSpec = FluidSpringPhysics.fluidSpring(),
-                                                                placementSpec = FluidSpringPhysics.fluidSpring(),
-                                                                fadeOutSpec = FluidSpringPhysics.criticallyDampedSpring()
-                                                            )
-                                                            .padding(bottom = 6.dp)
-                                                    ) {
-                                                        TodoHeroFocusCard(
-                                                            task = heroTask,
-                                                            isNearby = nearbyNowTaskIds.contains(heroTask.id),
-                                                            onComplete = { viewModel.completeTask(it) },
-                                                            onClick = { editingTask = it },
-                                                            onCyclePriority = { viewModel.cyclePriority(it) },
-                                                            onMoveDown = if (remainingTasks.isNotEmpty()) {
-                                                                { viewModel.moveTask(heroTask.id, remainingTasks.first().id) }
-                                                            } else null
-                                                        )
-                                                    }
-                                                }
-                                            }
-
-                                            // 2. Chrono-Stream / Filtered Sections
+                                            // Chrono-Stream / Filtered Sections
                                             if (activeFilter == TodoFilter.ALL) {
-                                                if (otherNearbyTasks.isNotEmpty()) {
+                                                if (nearbyTasks.isNotEmpty()) {
                                                     item(key = "header_chrono_nearby") {
                                                         ChronoSectionHeader(
                                                             title = "Nearby Now",
-                                                            count = otherNearbyTasks.size,
+                                                            count = nearbyTasks.size,
                                                             icon = Icons.Outlined.LocationOn,
                                                             iconTint = MaterialTheme.colorScheme.primary,
                                                             modifier = Modifier.animateItem(
@@ -620,8 +586,7 @@ fun TodoScreen(
                                                         )
                                                     }
                                                     todoTaskItems(
-                                                        tasks = otherNearbyTasks,
-                                                        heroTaskId = heroTask?.id,
+                                                        tasks = nearbyTasks,
                                                         staleTaskIds = staleTaskIds,
                                                         nearbyNowTaskIds = nearbyNowTaskIds,
                                                         forceNearby = true,
@@ -629,7 +594,8 @@ fun TodoScreen(
                                                         onComplete = { viewModel.completeTask(it) },
                                                         onDelete = { viewModel.deleteTask(it) },
                                                         onCyclePriority = { viewModel.cyclePriority(it) },
-                                                        onPromoteToFocus = { id -> heroTask?.let { viewModel.moveTask(id, it.id) } },
+                                                        onMoveUp = { task, prevTask -> viewModel.moveTask(task.id, prevTask.id) },
+                                                        onMoveDown = { task, nextTask -> viewModel.moveTask(task.id, nextTask.id) },
                                                         onEdit = { editingTask = it }
                                                     )
                                                 }
@@ -648,7 +614,6 @@ fun TodoScreen(
                                                     }
                                                     todoTaskItems(
                                                         tasks = todayAndOverdueTasks,
-                                                        heroTaskId = heroTask?.id,
                                                         staleTaskIds = staleTaskIds,
                                                         nearbyNowTaskIds = nearbyNowTaskIds,
                                                         forceNearby = false,
@@ -656,7 +621,8 @@ fun TodoScreen(
                                                         onComplete = { viewModel.completeTask(it) },
                                                         onDelete = { viewModel.deleteTask(it) },
                                                         onCyclePriority = { viewModel.cyclePriority(it) },
-                                                        onPromoteToFocus = { id -> heroTask?.let { viewModel.moveTask(id, it.id) } },
+                                                        onMoveUp = { task, prevTask -> viewModel.moveTask(task.id, prevTask.id) },
+                                                        onMoveDown = { task, nextTask -> viewModel.moveTask(task.id, nextTask.id) },
                                                         onEdit = { editingTask = it }
                                                     )
                                                 }
@@ -674,7 +640,6 @@ fun TodoScreen(
                                                     }
                                                     todoTaskItems(
                                                         tasks = upcomingTasks,
-                                                        heroTaskId = heroTask?.id,
                                                         staleTaskIds = staleTaskIds,
                                                         nearbyNowTaskIds = nearbyNowTaskIds,
                                                         forceNearby = false,
@@ -682,7 +647,8 @@ fun TodoScreen(
                                                         onComplete = { viewModel.completeTask(it) },
                                                         onDelete = { viewModel.deleteTask(it) },
                                                         onCyclePriority = { viewModel.cyclePriority(it) },
-                                                        onPromoteToFocus = { id -> heroTask?.let { viewModel.moveTask(id, it.id) } },
+                                                        onMoveUp = { task, prevTask -> viewModel.moveTask(task.id, prevTask.id) },
+                                                        onMoveDown = { task, nextTask -> viewModel.moveTask(task.id, nextTask.id) },
                                                         onEdit = { editingTask = it }
                                                     )
                                                 }
@@ -700,7 +666,6 @@ fun TodoScreen(
                                                     }
                                                     todoTaskItems(
                                                         tasks = anytimeTasks,
-                                                        heroTaskId = heroTask?.id,
                                                         staleTaskIds = staleTaskIds,
                                                         nearbyNowTaskIds = nearbyNowTaskIds,
                                                         forceNearby = false,
@@ -708,11 +673,12 @@ fun TodoScreen(
                                                         onComplete = { viewModel.completeTask(it) },
                                                         onDelete = { viewModel.deleteTask(it) },
                                                         onCyclePriority = { viewModel.cyclePriority(it) },
-                                                        onPromoteToFocus = { id -> heroTask?.let { viewModel.moveTask(id, it.id) } },
+                                                        onMoveUp = { task, prevTask -> viewModel.moveTask(task.id, prevTask.id) },
+                                                        onMoveDown = { task, nextTask -> viewModel.moveTask(task.id, nextTask.id) },
                                                         onEdit = { editingTask = it }
                                                     )
                                                 }
-                                            } else if (remainingTasks.isNotEmpty()) {
+                                            } else if (allOpenTasks.isNotEmpty()) {
                                                 val (headerTitle, headerIcon, headerTint) = when (activeFilter) {
                                                     TodoFilter.HIGH_PRIORITY -> Triple("High Priority", Icons.Outlined.Checklist, Color(0xFFEF5350))
                                                     TodoFilter.DUE_TODAY -> Triple("Due Today", Icons.Outlined.Schedule, null)
@@ -722,7 +688,7 @@ fun TodoScreen(
                                                 item(key = "header_filter_${activeFilter.name}") {
                                                     ChronoSectionHeader(
                                                         title = headerTitle,
-                                                        count = remainingTasks.size,
+                                                        count = allOpenTasks.size,
                                                         icon = headerIcon,
                                                         iconTint = headerTint ?: if (activeFilter == TodoFilter.NEARBY) {
                                                             MaterialTheme.colorScheme.primary
@@ -735,8 +701,7 @@ fun TodoScreen(
                                                     )
                                                 }
                                                 todoTaskItems(
-                                                    tasks = remainingTasks,
-                                                    heroTaskId = heroTask?.id,
+                                                    tasks = allOpenTasks,
                                                     staleTaskIds = staleTaskIds,
                                                     nearbyNowTaskIds = nearbyNowTaskIds,
                                                     forceNearby = activeFilter == TodoFilter.NEARBY,
@@ -744,7 +709,8 @@ fun TodoScreen(
                                                     onComplete = { viewModel.completeTask(it) },
                                                     onDelete = { viewModel.deleteTask(it) },
                                                     onCyclePriority = { viewModel.cyclePriority(it) },
-                                                    onPromoteToFocus = { id -> heroTask?.let { viewModel.moveTask(id, it.id) } },
+                                                    onMoveUp = { task, prevTask -> viewModel.moveTask(task.id, prevTask.id) },
+                                                    onMoveDown = { task, nextTask -> viewModel.moveTask(task.id, nextTask.id) },
                                                     onEdit = { editingTask = it }
                                                 )
                                             }
@@ -762,7 +728,6 @@ fun TodoScreen(
 
 private fun LazyListScope.todoTaskItems(
     tasks: List<TodoItem>,
-    heroTaskId: Long?,
     staleTaskIds: Set<Long>,
     nearbyNowTaskIds: Set<Long>,
     forceNearby: Boolean,
@@ -770,10 +735,11 @@ private fun LazyListScope.todoTaskItems(
     onComplete: (TodoItem) -> Unit,
     onDelete: (TodoItem) -> Unit,
     onCyclePriority: (TodoItem) -> Unit,
-    onPromoteToFocus: (Long) -> Unit,
+    onMoveUp: (TodoItem, TodoItem) -> Unit,
+    onMoveDown: (TodoItem, TodoItem) -> Unit,
     onEdit: (TodoItem) -> Unit
 ) {
-    items(tasks, key = { it.id }) { task ->
+    itemsIndexed(tasks, key = { _, task -> task.id }) { index, task ->
         val isDragging = dragDropState.draggingItemId == task.id
         TodoItemRow(
             task = task,
@@ -782,8 +748,11 @@ private fun LazyListScope.todoTaskItems(
             onComplete = onComplete,
             onDelete = onDelete,
             onCyclePriority = onCyclePriority,
-            onPromoteToFocus = if (heroTaskId != null && task.id != heroTaskId) {
-                { onPromoteToFocus(task.id) }
+            onMoveUp = if (index > 0) {
+                { onMoveUp(task, tasks[index - 1]) }
+            } else null,
+            onMoveDown = if (index < tasks.lastIndex) {
+                { onMoveDown(task, tasks[index + 1]) }
             } else null,
             isDragging = isDragging,
             dragOffsetY = if (isDragging) dragDropState.dragOffsetY else 0f,
@@ -852,7 +821,7 @@ private fun ChronoSectionHeader(
 }
 
 private data class ChronoPartitions(
-    val otherNearby: List<TodoItem>,
+    val nearby: List<TodoItem>,
     val todayAndOverdue: List<TodoItem>,
     val upcoming: List<TodoItem>,
     val anytime: List<TodoItem>

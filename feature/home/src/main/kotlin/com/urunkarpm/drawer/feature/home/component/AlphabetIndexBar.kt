@@ -1,6 +1,7 @@
 package com.urunkarpm.drawer.feature.home.component
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -22,6 +23,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -32,6 +34,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import com.urunkarpm.drawer.core.designsystem.animation.FluidSpringPhysics
+import com.urunkarpm.drawer.core.designsystem.animation.rememberMotionEnabled
 import com.urunkarpm.drawer.core.designsystem.haptics.LocalCrispHaptics
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onPlaced
@@ -57,9 +62,23 @@ fun AlphabetIndexBar(
     modifier: Modifier = Modifier
 ) {
     val crispHaptics = LocalCrispHaptics.current
+    val motionEnabled = rememberMotionEnabled()
     var barHeightPx by remember { mutableFloatStateOf(0f) }
     var draggingLetter by remember { mutableStateOf<String?>(null) }
     var dragYOffsetPx by remember { mutableFloatStateOf(0f) }
+    val waveStrength = remember { Animatable(0f) }
+
+    LaunchedEffect(draggingLetter != null, motionEnabled) {
+        val target = if (draggingLetter != null) 1f else 0f
+        if (motionEnabled) {
+            waveStrength.animateTo(
+                targetValue = target,
+                animationSpec = FluidSpringPhysics.fluidSpring(stiffness = 520f)
+            )
+        } else {
+            waveStrength.snapTo(target)
+        }
+    }
 
     val currentOnLetterScrolled by rememberUpdatedState(onLetterScrolled)
     val currentOnDragEnd by rememberUpdatedState(onDragEnd)
@@ -116,8 +135,12 @@ fun AlphabetIndexBar(
 
         AnimatedVisibility(
             visible = draggingLetter != null,
-            enter = scaleIn() + fadeIn(),
-            exit = scaleOut() + fadeOut()
+            enter = scaleIn(
+                animationSpec = FluidSpringPhysics.fluidSpring(stiffness = 520f)
+            ) + fadeIn(),
+            exit = scaleOut(
+                animationSpec = FluidSpringPhysics.criticallyDampedSpring(stiffness = 600f)
+            ) + fadeOut()
         ) {
             val letter = draggingLetter ?: ""
             Box(
@@ -157,6 +180,8 @@ fun AlphabetIndexBar(
         }
 
         // Alphabet letter column
+        val waveRadiusPx = with(density) { 44.dp.toPx() }
+        val maxWavePopPx = with(density) { 10.dp.toPx() }
         Column(
             modifier = Modifier
                 .fillMaxHeight()
@@ -165,10 +190,27 @@ fun AlphabetIndexBar(
             verticalArrangement = Arrangement.SpaceBetween,
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            ALPHABET.forEach { letter ->
+            val isWaveActive = motionEnabled && waveStrength.value > 0.001f && barHeightPx > 0f
+            ALPHABET.forEachIndexed { index, letter ->
                 AlphabetLetterItem(
                     letter = letter,
-                    isSelected = letter == draggingLetter
+                    isSelected = letter == draggingLetter,
+                    modifier = if (isWaveActive) {
+                        Modifier.graphicsLayer {
+                            val itemHeight = barHeightPx / ALPHABET.size
+                            val itemCenterY = (index + 0.5f) * itemHeight
+                            val w = FluidSpringPhysics.cosineWaveWeight(
+                                distancePx = itemCenterY - dragYOffsetPx,
+                                radiusPx = waveRadiusPx
+                            ) * waveStrength.value
+                            translationX = -maxWavePopPx * w
+                            val scale = 1f + 0.45f * w
+                            scaleX = scale
+                            scaleY = scale
+                        }
+                    } else {
+                        Modifier
+                    }
                 )
             }
         }
@@ -178,10 +220,12 @@ fun AlphabetIndexBar(
 @Composable
 private fun AlphabetLetterItem(
     letter: String,
-    isSelected: Boolean
+    isSelected: Boolean,
+    modifier: Modifier = Modifier
 ) {
     Text(
         text = letter,
+        modifier = modifier,
         fontSize = if (isSelected) 11.sp else 9.sp,
         lineHeight = 11.sp,
         fontWeight = if (isSelected) FontWeight.Black else FontWeight.Medium,

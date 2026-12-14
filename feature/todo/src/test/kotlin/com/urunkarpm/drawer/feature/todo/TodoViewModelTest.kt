@@ -288,4 +288,98 @@ class TodoViewModelTest {
         assertEquals(1L, tasks[1].id)
         assertEquals(2L, tasks[2].id)
     }
+
+    @Test
+    fun sorting_ordersByPriorityHighNormalLow() = runTest(testDispatcher) {
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.uiState.collect()
+        }
+        testScheduler.runCurrent()
+
+        val now = System.currentTimeMillis()
+        val lowTask = TodoItem(id = 1L, title = "Low", priority = TodoPriority.LOW, status = TodoStatus.OPEN, createdAt = now + 2000L)
+        val normalTask = TodoItem(id = 2L, title = "Normal", priority = TodoPriority.NORMAL, status = TodoStatus.OPEN, createdAt = now + 1000L)
+        val highTask = TodoItem(id = 3L, title = "High", priority = TodoPriority.HIGH, status = TodoStatus.OPEN, createdAt = now)
+
+        openTodosFlow.value = listOf(lowTask, normalTask, highTask)
+        testScheduler.runCurrent()
+
+        val sorted = viewModel.uiState.value.openTasks
+        assertEquals(listOf(3L, 2L, 1L), sorted.map { it.id })
+    }
+
+    @Test
+    fun cyclePriority_whenCustomOrderExists_movesHighPriorityTaskFirst() = runTest(testDispatcher) {
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.uiState.collect()
+        }
+        testScheduler.runCurrent()
+
+        val task1 = TodoItem(id = 1L, title = "Task 1", priority = TodoPriority.NORMAL, status = TodoStatus.OPEN)
+        val task2 = TodoItem(id = 2L, title = "Task 2", priority = TodoPriority.NORMAL, status = TodoStatus.OPEN)
+        val task3 = TodoItem(id = 3L, title = "Task 3", priority = TodoPriority.NORMAL, status = TodoStatus.OPEN)
+        openTodosFlow.value = listOf(task1, task2, task3)
+        customTodoOrderFlow.value = listOf(1L, 2L, 3L)
+        testScheduler.runCurrent()
+
+        viewModel.cyclePriority(task3)
+        testScheduler.runCurrent()
+
+        coVerify { repository.updateTodo(match { it.id == 3L && it.priority == TodoPriority.HIGH }) }
+        coVerify { repository.updateCustomTodoOrder(listOf(3L, 1L, 2L)) }
+    }
+
+    @Test
+    fun reorderByPriorityPreservingRelative_placesTaskInPriorityTier() {
+        val t1 = TodoItem(id = 1L, title = "T1", priority = TodoPriority.HIGH, status = TodoStatus.OPEN)
+        val t2 = TodoItem(id = 2L, title = "T2", priority = TodoPriority.NORMAL, status = TodoStatus.OPEN)
+        val t3 = TodoItem(id = 3L, title = "T3", priority = TodoPriority.HIGH, status = TodoStatus.OPEN)
+        val t4 = TodoItem(id = 4L, title = "T4", priority = TodoPriority.LOW, status = TodoStatus.OPEN)
+
+        val reordered = reorderByPriorityPreservingRelative(listOf(t1, t2, t3, t4), t3)
+        assertEquals(listOf(1L, 3L, 2L, 4L), reordered)
+    }
+
+    @Test
+    fun cyclePriority_underActiveFilter_preservesHiddenTasksInCustomOrder() = runTest(testDispatcher) {
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.uiState.collect()
+        }
+        testScheduler.runCurrent()
+
+        val high1 = TodoItem(id = 1L, title = "High 1", priority = TodoPriority.HIGH, status = TodoStatus.OPEN)
+        val normal2 = TodoItem(id = 2L, title = "Normal 2", priority = TodoPriority.NORMAL, status = TodoStatus.OPEN)
+        val high3 = TodoItem(id = 3L, title = "High 3", priority = TodoPriority.HIGH, status = TodoStatus.OPEN)
+        openTodosFlow.value = listOf(high1, normal2, high3)
+        customTodoOrderFlow.value = listOf(1L, 2L, 3L)
+        viewModel.setFilter(TodoFilter.HIGH_PRIORITY)
+        testScheduler.runCurrent()
+
+        viewModel.cyclePriority(high1)
+        testScheduler.runCurrent()
+
+        coVerify { repository.updateTodo(match { it.id == 1L && it.priority == TodoPriority.LOW }) }
+        coVerify { repository.updateCustomTodoOrder(listOf(2L, 3L, 1L)) }
+    }
+
+    @Test
+    fun moveTask_underActiveFilter_preservesHiddenTasksInCustomOrder() = runTest(testDispatcher) {
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.uiState.collect()
+        }
+        testScheduler.runCurrent()
+
+        val high1 = TodoItem(id = 1L, title = "High 1", priority = TodoPriority.HIGH, status = TodoStatus.OPEN)
+        val normal2 = TodoItem(id = 2L, title = "Normal 2", priority = TodoPriority.NORMAL, status = TodoStatus.OPEN)
+        val high3 = TodoItem(id = 3L, title = "High 3", priority = TodoPriority.HIGH, status = TodoStatus.OPEN)
+        openTodosFlow.value = listOf(high1, normal2, high3)
+        customTodoOrderFlow.value = listOf(1L, 2L, 3L)
+        viewModel.setFilter(TodoFilter.HIGH_PRIORITY)
+        testScheduler.runCurrent()
+
+        viewModel.moveTask(fromId = 3L, toId = 1L)
+        testScheduler.runCurrent()
+
+        coVerify { repository.updateCustomTodoOrder(listOf(3L, 1L, 2L)) }
+    }
 }

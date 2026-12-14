@@ -80,16 +80,7 @@ class TodoViewModel @Inject constructor(
         }
 
         // Identify nearby now tasks
-        val nearbyNowTasks = if (location != null && settings.locationFeaturesEnabled) {
-            val (userLat, userLon) = location
-            openList.filter { task ->
-                val taskLat = task.latitude
-                val taskLon = task.longitude
-                if (taskLat != null && taskLon != null) {
-                    Haversine.isInsideCircle(userLat, userLon, taskLat, taskLon, task.radiusM)
-                } else false
-            }
-        } else emptyList()
+        val nearbyNowTasks = computeNearbyNowTasks(openList, location, settings)
 
         // Identify stale tasks
         val staleTasks = openList.filter { TodoUtils.isStale(it, now) }
@@ -110,16 +101,8 @@ class TodoViewModel @Inject constructor(
             TodoFilter.DUE_TODAY -> openList.filter { TodoUtils.isDueToday(it.deadlineUtc, it.deadlineZoneId, now) }
         }
 
-        // Rule 4: Put stale tasks and tasks at current place at top, respecting manual order
-        val orderMap = customOrder.withIndex().associate { it.value to it.index }
-        val sortedOpenTasks = filteredList.sortedWith(
-            compareBy<TodoItem> { orderMap[it.id] ?: Int.MAX_VALUE }
-                .thenByDescending { nearbyNowTasks.contains(it) }
-                .thenByDescending { staleTasks.contains(it) }
-                .thenByDescending { it.priority == TodoPriority.HIGH }
-                .thenBy { it.deadlineUtc ?: Long.MAX_VALUE }
-                .thenByDescending { it.createdAt }
-        )
+        // Rule 4: Respect manual order, then nearby/stale, then priority (HIGH > NORMAL > LOW), then deadline
+        val sortedOpenTasks = sortOpenTasks(filteredList, customOrder, nearbyNowTasks, staleTasks)
 
         val stats = TodoStatsCalculator.calculate(openList, doneList, now)
 
@@ -297,7 +280,20 @@ class TodoViewModel @Inject constructor(
 
     fun updateTodo(todo: TodoItem) {
         viewModelScope.launch {
+            val allSortedOpen = currentSortedOpenTasks()
+            val previous = allSortedOpen.firstOrNull { it.id == todo.id }
             todoRepository.updateTodo(todo)
+            if (previous != null && previous.priority != todo.priority) {
+                val currentOrder = todoRepository.customTodoOrder.first()
+                if (currentOrder.isNotEmpty()) {
+                    val updatedList = allSortedOpen.map {
+                        if (it.id == todo.id) todo else it
+                    }
+                    todoRepository.updateCustomTodoOrder(
+                        reorderByPriorityPreservingRelative(updatedList, todo)
+                    )
+                }
+            }
         }
     }
 
@@ -330,11 +326,52 @@ class TodoViewModel @Inject constructor(
     }
 
     fun moveTask(fromId: Long, toId: Long) {
-        val currentTasks = uiState.value.openTasks
-        val newOrder = reorderTasks(currentTasks, fromId, toId)
         viewModelScope.launch {
+            val allSortedOpen = currentSortedOpenTasks()
+            val newOrder = reorderTasks(allSortedOpen, fromId, toId)
             todoRepository.updateCustomTodoOrder(newOrder)
         }
+    }
+
+    private fun computeNearbyNowTasks(
+        openList: List<TodoItem>,
+        location: Pair<Double, Double>?,
+        settings: TodoSettings
+    ): List<TodoItem> {
+        if (location == null || !settings.locationFeaturesEnabled) return emptyList()
+        val (userLat, userLon) = location
+        return openList.filter { task ->
+            val taskLat = task.latitude
+            val taskLon = task.longitude
+            taskLat != null && taskLon != null &&
+                Haversine.isInsideCircle(userLat, userLon, taskLat, taskLon, task.radiusM)
+        }
+    }
+
+    private fun sortOpenTasks(
+        tasks: List<TodoItem>,
+        customOrder: List<Long>,
+        nearbyNowTasks: List<TodoItem>,
+        staleTasks: List<TodoItem>
+    ): List<TodoItem> {
+        val orderMap = customOrder.withIndex().associate { it.value to it.index }
+        return tasks.sortedWith(
+            compareBy<TodoItem> { orderMap[it.id] ?: Int.MAX_VALUE }
+                .thenByDescending { nearbyNowTasks.contains(it) }
+                .thenByDescending { staleTasks.contains(it) }
+                .thenByDescending { it.priority.ordinal }
+                .thenBy { it.deadlineUtc ?: Long.MAX_VALUE }
+                .thenByDescending { it.createdAt }
+        )
+    }
+
+    private suspend fun currentSortedOpenTasks(now: Long = System.currentTimeMillis()): List<TodoItem> {
+        val openList = todoRepository.observeOpenTodos().first()
+        val customOrder = todoRepository.customTodoOrder.first()
+        val settings = todoRepository.settings.first()
+        val nearbyNowTasks = computeNearbyNowTasks(openList, _userLocation.value, settings)
+        val staleTasks = openList.filter { TodoUtils.isStale(it, now) }
+        return sortOpenTasks(openList, customOrder, nearbyNowTasks, staleTasks)
     }
 }
 
@@ -349,4 +386,18 @@ fun reorderTasks(currentTasks: List<TodoItem>, fromId: Long, toId: Long): List<L
     val item = mutable.removeAt(fromIndex)
     mutable.add(toIndex, item)
     return mutable.map { it.id }
+}
+
+fun reorderByPriorityPreservingRelative(
+    currentTasks: List<TodoItem>,
+    updatedTask: TodoItem
+): List<Long> {
+    val withoutUpdated = currentTasks.filter { it.id != updatedTask.id }.toMutableList()
+    val insertIndex = withoutUpdated.indexOfFirst { it.priority.ordinal < updatedTask.priority.ordinal }
+    if (insertIndex == -1) {
+        withoutUpdated.add(updatedTask)
+    } else {
+        withoutUpdated.add(insertIndex, updatedTask)
+    }
+    return withoutUpdated.map { it.id }
 }

@@ -1,8 +1,11 @@
 package com.urunkarpm.drawer.feature.todo.component
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
@@ -21,11 +24,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DragHandle
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.Schedule
-import androidx.compose.material.icons.outlined.VerticalAlignTop
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
@@ -36,6 +40,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,7 +49,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
@@ -54,6 +62,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.urunkarpm.drawer.core.common.util.TodoUtils
 import com.urunkarpm.drawer.core.designsystem.animation.FluidSpringPhysics
+import com.urunkarpm.drawer.core.designsystem.animation.rememberMotionEnabled
 import com.urunkarpm.drawer.core.designsystem.component.LocalMonochromeIcons
 import com.urunkarpm.drawer.core.designsystem.haptics.LocalCrispHaptics
 import com.urunkarpm.drawer.core.model.TodoItem
@@ -68,7 +77,8 @@ fun TodoItemRow(
     onComplete: (TodoItem) -> Unit,
     onDelete: ((TodoItem) -> Unit)? = null,
     onCyclePriority: ((TodoItem) -> Unit)? = null,
-    onPromoteToFocus: (() -> Unit)? = null,
+    onMoveUp: (() -> Unit)? = null,
+    onMoveDown: (() -> Unit)? = null,
     isDragging: Boolean = false,
     dragOffsetY: Float = 0f,
     onDragStart: (() -> Unit)? = null,
@@ -221,7 +231,24 @@ fun TodoItemRow(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    val strike = task.status == TodoStatus.DONE || isCompleting
+                    val isDone = task.status == TodoStatus.DONE
+                    val strike = isDone || isCompleting
+                    val motionEnabled = rememberMotionEnabled()
+                    val strikeProgress = remember(task.id) { Animatable(if (isDone) 1f else 0f) }
+                    LaunchedEffect(isCompleting, isDone, motionEnabled) {
+                        val target = if (strike) 1f else 0f
+                        if (!motionEnabled || isDone) {
+                            strikeProgress.snapTo(target)
+                        } else if (isCompleting) {
+                            strikeProgress.animateTo(
+                                targetValue = 1f,
+                                animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing)
+                            )
+                        } else {
+                            strikeProgress.snapTo(0f)
+                        }
+                    }
+                    val strikeColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
                     Text(
                         text = task.title,
                         style = MaterialTheme.typography.bodyLarge.copy(
@@ -230,7 +257,7 @@ fun TodoItemRow(
                                 TodoPriority.NORMAL -> FontWeight.SemiBold
                                 TodoPriority.LOW -> FontWeight.Medium
                             },
-                            textDecoration = if (strike) TextDecoration.LineThrough else TextDecoration.None
+                            textDecoration = if (isDone) TextDecoration.LineThrough else TextDecoration.None
                         ),
                         color = when {
                             strike -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
@@ -239,7 +266,22 @@ fun TodoItemRow(
                         },
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .drawWithContent {
+                                drawContent()
+                                val p = strikeProgress.value
+                                if (!isDone && p > 0.001f) {
+                                    val y = size.height * 0.54f
+                                    drawLine(
+                                        color = strikeColor,
+                                        start = Offset(0f, y),
+                                        end = Offset(size.width * p.coerceIn(0f, 1f), y),
+                                        strokeWidth = 1.6.dp.toPx(),
+                                        cap = StrokeCap.Round
+                                    )
+                                }
+                            }
                     )
 
                     if (isStale && task.status == TodoStatus.OPEN) {
@@ -372,7 +414,7 @@ fun TodoItemRow(
             }
 
             // Subtle drag indicator + contextual actions menu
-            if (onDragStart != null || onPromoteToFocus != null || onDelete != null) {
+            if (onDragStart != null || onMoveUp != null || onMoveDown != null || onDelete != null) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -389,7 +431,7 @@ fun TodoItemRow(
                         )
                     }
 
-                    if (onPromoteToFocus != null || onDelete != null) {
+                    if (onMoveUp != null || onMoveDown != null || onDelete != null) {
                         Box {
                             IconButton(
                                 onClick = {
@@ -410,19 +452,35 @@ fun TodoItemRow(
                                 expanded = showMenu,
                                 onDismissRequest = { showMenu = false }
                             ) {
-                                if (onPromoteToFocus != null) {
+                                if (onMoveUp != null) {
                                     DropdownMenuItem(
-                                        text = { Text("Focus now") },
+                                        text = { Text("Move up") },
                                         leadingIcon = {
                                             Icon(
-                                                imageVector = Icons.Outlined.VerticalAlignTop,
+                                                imageVector = Icons.Default.KeyboardArrowUp,
                                                 contentDescription = null
                                             )
                                         },
                                         onClick = {
                                             showMenu = false
-                                            crispHaptics.confirm()
-                                            onPromoteToFocus()
+                                            crispHaptics.tick()
+                                            onMoveUp()
+                                        }
+                                    )
+                                }
+                                if (onMoveDown != null) {
+                                    DropdownMenuItem(
+                                        text = { Text("Move down") },
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = Icons.Default.KeyboardArrowDown,
+                                                contentDescription = null
+                                            )
+                                        },
+                                        onClick = {
+                                            showMenu = false
+                                            crispHaptics.tick()
+                                            onMoveDown()
                                         }
                                     )
                                 }

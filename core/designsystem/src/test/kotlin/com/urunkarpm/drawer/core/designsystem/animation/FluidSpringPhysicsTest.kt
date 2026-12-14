@@ -65,4 +65,20 @@ class FluidSpringPhysicsTest {
         assertEquals(380f, FluidSpringPhysics.FLUID_STIFFNESS, 0.01f)
         assertEquals(0.82f, FluidSpringPhysics.FLUID_DAMPING_RATIO, 0.01f)
     }
+
+    @Test
+    fun cosineWaveWeight_peaksAtZeroAndDecaysToZeroAtRadius() {
+        assertEquals(1f, FluidSpringPhysics.cosineWaveWeight(0f, 100f), 0.001f)
+        assertEquals(0.5f, FluidSpringPhysics.cosineWaveWeight(50f, 100f), 0.001f)
+        assertEquals(0f, FluidSpringPhysics.cosineWaveWeight(100f, 100f), 0.001f)
+        assertEquals(0f, FluidSpringPhysics.cosineWaveWeight(150f, 100f), 0.001f)
+        assertEquals(0.5f, FluidSpringPhysics.cosineWaveWeight(-50f, 100f), 0.001f)
+    }
+
+    @Test
+    fun staggerDelayMs_capsAtMaxDelay() {
+        assertEquals(0, FluidSpringPhysics.staggerDelayMs(0, 18, 120))
+        assertEquals(36, FluidSpringPhysics.staggerDelayMs(2, 18, 120))
+        assertEquals(120, FluidSpringPhysics.staggerDelayMs(20, 18, 120))
+    }
 }

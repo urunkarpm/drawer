@@ -51,8 +51,10 @@ fun Modifier.appDragSource(
                 var isLongPressed = false
                 var currentPosition = initialPosition
 
-                // ponytail: standard 350ms launcher long-press resistance so scrolling is 100% protected and never triggers accidental drag; ceiling: 350ms constant; upgrade path: user configurable long-press delay.
-                val dragInitiationTimeoutMillis = if (longPressRequired) 350L else 200L
+                // ponytail: 300ms launcher long-press threshold so scrolling is protected while drag/hold feels responsive; ceiling: 300ms constant; upgrade path: user configurable long-press delay.
+                val dragInitiationTimeoutMillis = if (longPressRequired) 300L else 200L
+                // Additional stationary hold after long-press recognition before auto-opening app options while finger remains down (Pixel-style).
+                val optionsPopupHoldTimeoutMillis = 350L
                 try {
                     withTimeout(dragInitiationTimeoutMillis) {
                         while (true) {
@@ -88,23 +90,67 @@ fun Modifier.appDragSource(
                 }
 
                 // If user released quickly (tap executed), end gesture
-                if (!isLongPressed && !isDragStarted) {
+                if (!isLongPressed) {
                     return@awaitEachGesture
                 }
 
-                // Provide crisp haptic feedback on drag or long-press hold
+                // Provide crisp haptic feedback on long-press hold
                 crispHaptics.heavyClick()
 
-                // If drag was initiated by quick movement in phase 1, trigger onDragStart right away!
-                if (isDragStarted) {
-                    crispHaptics.dragStart()
-                    val rootPos = (coordsHolder[0]?.takeIf { it.isAttached }?.positionInRoot() ?: Offset.Zero) + currentPosition
-                    onDragStart(rootPos)
+                // Phase 2a: Pre-drag window — move past touchSlop to drag, lift to open options,
+                // or keep holding stationary until optionsPopupHoldTimeoutMillis to pop up options while still holding.
+                var lastPosition = currentPosition
+                var isGestureHandled = false
+                var shouldOpenOptionsOnTimeout = false
+                try {
+                    withTimeout(optionsPopupHoldTimeoutMillis) {
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            val change = event.changes.firstOrNull { it.id == pointerId }
+                            if (change == null) {
+                                isGestureHandled = true
+                                return@withTimeout
+                            }
+
+                            if (change.changedToUp() || !change.pressed) {
+                                change.consume()
+                                onAppLongClick()
+                                isGestureHandled = true
+                                return@withTimeout
+                            }
+
+                            val newPosition = change.position
+                            val totalMovement = (newPosition - initialPosition).getDistance()
+                            if (totalMovement > touchSlop) {
+                                isDragStarted = true
+                                crispHaptics.dragStart()
+                                val rootPos = (coordsHolder[0]?.takeIf { it.isAttached }?.positionInRoot() ?: Offset.Zero) + newPosition
+                                onDragStart(rootPos)
+                                lastPosition = newPosition
+                                change.consume()
+                                return@withTimeout
+                            }
+
+                            change.consume()
+                        }
+                    }
+                } catch (_: PointerEventTimeoutCancellationException) {
+                    shouldOpenOptionsOnTimeout = true
+                } catch (_: TimeoutCancellationException) {
+                    shouldOpenOptionsOnTimeout = true
                 }
 
-                // Phase 2: Active pointer tracking (streaming drag deltas or waiting for long-press release)
-                var lastPosition = currentPosition
+                if (shouldOpenOptionsOnTimeout && !isDragStarted && !isGestureHandled) {
+                    crispHaptics.confirm()
+                    onAppLongClick()
+                    return@awaitEachGesture
+                }
 
+                if (isGestureHandled && !isDragStarted) {
+                    return@awaitEachGesture
+                }
+
+                // Phase 2b: Active drag tracking (streaming drag deltas until release)
                 try {
                     while (true) {
                         val event = awaitPointerEvent(PointerEventPass.Initial)
@@ -122,8 +168,6 @@ fun Modifier.appDragSource(
                                 isDragStarted = false
                                 crispHaptics.dragEnd()
                                 onDragEnd(true)
-                            } else {
-                                onAppLongClick()
                             }
                             change.consume()
                             break
@@ -133,19 +177,8 @@ fun Modifier.appDragSource(
                         val dragAmount = newPosition - lastPosition
                         lastPosition = newPosition
 
-                        if (!isDragStarted) {
-                            // User held stationary for timeout, now moved finger past touchSlop to drag
-                            val totalMovement = (newPosition - initialPosition).getDistance()
-                            if (totalMovement > touchSlop) {
-                                isDragStarted = true
-                                crispHaptics.dragStart()
-                                val rootPos = (coordsHolder[0]?.takeIf { it.isAttached }?.positionInRoot() ?: Offset.Zero) + newPosition
-                                onDragStart(rootPos)
-                            }
-                        } else {
-                            if (dragAmount != Offset.Zero) {
-                                onDrag(dragAmount)
-                            }
+                        if (dragAmount != Offset.Zero) {
+                            onDrag(dragAmount)
                         }
 
                         change.consume()

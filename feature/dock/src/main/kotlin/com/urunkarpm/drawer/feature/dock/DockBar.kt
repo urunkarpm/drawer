@@ -2,19 +2,27 @@ package com.urunkarpm.drawer.feature.dock
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
@@ -80,6 +88,8 @@ import kotlin.math.roundToInt
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.urunkarpm.drawer.core.data.util.DevicePostureUtils
+import com.urunkarpm.drawer.core.designsystem.animation.rememberIsResumed
+import com.urunkarpm.drawer.core.designsystem.animation.rememberMotionEnabled
 import com.urunkarpm.drawer.core.designsystem.component.AppIconImage
 import com.urunkarpm.drawer.core.designsystem.theme.LocalAppLabelScale
 import com.urunkarpm.drawer.core.model.AppInfo
@@ -503,7 +513,36 @@ private fun DockAppSlot(
 ) {
     val crispHaptics = LocalCrispHaptics.current
     val labelScale = LocalAppLabelScale.current
+    val motionEnabled = rememberMotionEnabled()
+    val isResumed = rememberIsResumed()
     val label = app?.label ?: dockItem.customLabel ?: dockItem.packageName
+    val slotInteraction = remember { MutableInteractionSource() }
+    val isPressed by slotInteraction.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = when {
+            isBeingDragged -> 1.15f
+            isPressed && motionEnabled -> 0.90f
+            else -> 1f
+        },
+        animationSpec = FluidSpringPhysics.fluidSpring(stiffness = 560f),
+        label = "dockPressScale"
+    )
+    val editJiggleDeg = if (isEditMode && !isBeingDragged && motionEnabled && isResumed) {
+        val jiggleTransition = rememberInfiniteTransition(label = "dockEditJiggle")
+        val phase = if (dockItem.position % 2 == 0) 1f else -1f
+        val angle by jiggleTransition.animateFloat(
+            initialValue = -1.6f * phase,
+            targetValue = 1.6f * phase,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 140),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "dockJiggleAngle"
+        )
+        angle
+    } else {
+        0f
+    }
 
     val currentOnClick by rememberUpdatedState(onClick)
     val currentOnLongClick by rememberUpdatedState(onLongClick)
@@ -537,12 +576,17 @@ private fun DockAppSlot(
                     )
                 }
             }
-            .clickable {
+            .clickable(
+                interactionSource = slotInteraction,
+                indication = LocalIndication.current
+            ) {
                 crispHaptics.click()
                 currentOnClick()
             }
     } else {
         Modifier.combinedClickable(
+            interactionSource = slotInteraction,
+            indication = LocalIndication.current,
             onClick = {
                 crispHaptics.click()
                 currentOnClick()
@@ -558,9 +602,10 @@ private fun DockAppSlot(
         modifier = modifier
             .graphicsLayer {
                 translationX = dragTranslationX()
+                scaleX = pressScale
+                scaleY = pressScale
+                rotationZ = editJiggleDeg
                 if (isBeingDragged) {
-                    scaleX = 1.15f
-                    scaleY = 1.15f
                     shadowElevation = 16f
                 }
             },

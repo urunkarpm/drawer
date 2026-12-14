@@ -222,8 +222,9 @@ fun NotificationDrawer(
     }
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        // checkPermission() already rebinds the listener only when granted && !isServiceConnected,
+        // avoiding a destructive disable/re-enable cycle on every unlock/resume.
         viewModel.checkPermission()
-        viewModel.rebindService()
     }
 
     Column(

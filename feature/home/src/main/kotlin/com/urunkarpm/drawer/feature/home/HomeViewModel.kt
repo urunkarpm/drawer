@@ -31,6 +31,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -660,6 +661,17 @@ class HomeViewModel @Inject constructor(
                 refreshSuggestions()
             }
         }
+        viewModelScope.launch {
+            appRepository.iconCacheVersion.drop(1).collect {
+                AppIconCache.clear()
+                val apps = appRepository.installedApps.value
+                if (apps.isNotEmpty()) {
+                    launch(Dispatchers.IO) {
+                        prewarmAppIcons(apps)
+                    }
+                }
+            }
+        }
         viewModelScope.launch(Dispatchers.IO) {
             dockRepository.dockItems.collect { dockItems ->
                 val apps = appRepository.installedApps.first()
@@ -678,20 +690,7 @@ class HomeViewModel @Inject constructor(
         }
         viewModelScope.launch(Dispatchers.IO) {
             appRepository.installedApps.collect { apps ->
-                // ponytail: pre-warm app icons in parallel chunks across Dispatchers.IO to populate cache in ~150ms instead of 2s sequential stall; ceiling: IO dispatcher threads; upgrade path: disk-backed raster cache.
-                apps.chunked(12).forEach { chunk ->
-                    launch {
-                        for (app in chunk) {
-                            if (AppIconCache.get(app.componentKey) == null) {
-                                val d = appRepository.getAppIcon(app)
-                                val bmp = d?.toImageBitmapSafe()
-                                if (bmp != null) {
-                                    AppIconCache.put(app.componentKey, bmp)
-                                }
-                            }
-                        }
-                    }
-                }
+                prewarmAppIcons(apps)
             }
         }
     }
@@ -1062,6 +1061,23 @@ class HomeViewModel @Inject constructor(
     fun uninstallApp(app: AppInfo) {
         appRepository.uninstallApp(app.packageName)
         dismissAppMenu()
+    }
+
+    private fun kotlinx.coroutines.CoroutineScope.prewarmAppIcons(apps: List<AppInfo>) {
+        // ponytail: pre-warm app icons in parallel chunks across Dispatchers.IO to populate cache in ~150ms instead of 2s sequential stall; ceiling: IO dispatcher threads; upgrade path: disk-backed raster cache.
+        apps.chunked(12).forEach { chunk ->
+            launch {
+                for (app in chunk) {
+                    if (AppIconCache.get(app.componentKey) == null) {
+                        val d = appRepository.getAppIcon(app)
+                        val bmp = d?.toImageBitmapSafe()
+                        if (bmp != null) {
+                            AppIconCache.put(app.componentKey, bmp)
+                        }
+                    }
+                }
+            }
+        }
     }
 
     suspend fun getAppIcon(app: AppInfo): Drawable? {

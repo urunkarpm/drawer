@@ -75,21 +75,27 @@ object AppIconCache {
 
 fun Drawable.toImageBitmapSafe(sizePx: Int = 192): ImageBitmap? {
     return try {
+        val targetSize = sizePx.coerceIn(144, 256)
         if (this is BitmapDrawable && bitmap != null) {
             val bmp = bitmap
-            if (bmp.width >= sizePx && bmp.height >= sizePx) {
+            if (!bmp.isRecycled &&
+                bmp.config != Bitmap.Config.HARDWARE &&
+                bmp.width >= sizePx &&
+                bmp.height >= sizePx
+            ) {
                 return bmp.asImageBitmap()
             }
         }
-        val targetSize = sizePx.coerceIn(144, 256)
         val bmp = Bitmap.createBitmap(targetSize, targetSize, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
         canvas.drawFilter = android.graphics.PaintFlagsDrawFilter(
             0,
             android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG
         )
-        setBounds(0, 0, canvas.width, canvas.height)
-        draw(canvas)
+        synchronized(this) {
+            setBounds(0, 0, canvas.width, canvas.height)
+            draw(canvas)
+        }
         bmp.asImageBitmap()
     } catch (_: Throwable) {
         null
@@ -112,14 +118,16 @@ fun AppIconImage(
     // ponytail: removed LaunchedEffect that cleared cache on composition; relying on effectiveKey versioning to naturally orphan and evict old entries; ceiling is temporary memory overhead of old keys in LRU; upgrade path is a global invalidation bus.
 
     // ponytail: Synchronous cache hit path bypasses Compose state/coroutine allocation entirely, guaranteeing 120 FPS buttery-smooth scrolling with 0 GC pauses; ceiling is 800 cached bitmaps; upgrade path is disk-backed LRU.
-    val effectiveKey = remember(key, label, version) {
-        val base = key?.toString() ?: label.takeIf { it.isNotEmpty() } ?: "default"
-        if (version == 0) base else "${base}_v$version"
+    val baseKey = remember(key, label) {
+        key?.toString() ?: label.takeIf { it.isNotEmpty() } ?: "default"
+    }
+    val composeKey = remember(baseKey, version) {
+        if (version == 0) baseKey else "${baseKey}_v$version"
     }
     val cachedBitmap = if (drawable != null) {
         remember(drawable) { drawable.toImageBitmapSafe() }
     } else {
-        AppIconCache.get(effectiveKey)
+        AppIconCache.get(baseKey)
     }
 
     if (cachedBitmap != null) {
@@ -133,7 +141,8 @@ fun AppIconImage(
         )
     } else {
         AsyncAppIconContent(
-            effectiveKey = effectiveKey,
+            baseKey = baseKey,
+            composeKey = composeKey,
             iconLoader = iconLoader,
             modifier = modifier,
             size = size,
@@ -216,7 +225,8 @@ private fun AppIconContent(
 
 @Composable
 private fun AsyncAppIconContent(
-    effectiveKey: String,
+    baseKey: String,
+    composeKey: String,
     iconLoader: (suspend () -> Drawable?)?,
     modifier: Modifier,
     size: Dp,
@@ -224,15 +234,15 @@ private fun AsyncAppIconContent(
     isWorkProfile: Boolean,
     iconShape: Shape
 ) {
-    var loadedBitmap by remember(effectiveKey) { mutableStateOf(AppIconCache.get(effectiveKey)) }
+    var loadedBitmap by remember(composeKey) { mutableStateOf(AppIconCache.get(baseKey)) }
 
     if (loadedBitmap == null && iconLoader != null) {
-        LaunchedEffect(effectiveKey) {
+        LaunchedEffect(composeKey) {
             val bmp = withContext(Dispatchers.IO) {
-                AppIconCache.get(effectiveKey) ?: run {
+                AppIconCache.get(baseKey) ?: run {
                     val d = iconLoader()
                     d?.toImageBitmapSafe()?.also {
-                        AppIconCache.put(effectiveKey, it)
+                        AppIconCache.put(baseKey, it)
                     }
                 }
             }
