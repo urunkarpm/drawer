@@ -14,6 +14,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.UserManager
 import android.util.SizeF
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
@@ -41,7 +42,8 @@ data class AppWidgetGroup(
 
 open class DrawerAppWidgetHost(
     context: Context,
-    hostId: Int
+    hostId: Int,
+    private val onRetryWidget: ((Int) -> Unit)? = null
 ) : AppWidgetHost(context, hostId) {
     override fun allocateAppWidgetId(): Int {
         return super.allocateAppWidgetId()
@@ -56,15 +58,27 @@ open class DrawerAppWidgetHost(
         appWidgetId: Int,
         appWidget: AppWidgetProviderInfo?
     ): AppWidgetHostView {
-        return DrawerAppWidgetHostView(context)
+        return DrawerAppWidgetHostView(context) {
+            onRetryWidget?.invoke(appWidgetId)
+        }
     }
 }
 
-class DrawerAppWidgetHostView(context: Context) : AppWidgetHostView(context) {
+class DrawerAppWidgetHostView(
+    context: Context,
+    private val onRetry: (() -> Unit)? = null
+) : AppWidgetHostView(context) {
     override fun getErrorView(): View {
         return TextView(context).apply {
             text = context.getString(R.string.widget_error)
-            setPadding(24, 24, 24, 24)
+            gravity = Gravity.CENTER
+            textSize = 13f
+            alpha = 0.78f
+            setPadding(32, 32, 32, 32)
+            if (onRetry != null) {
+                isClickable = true
+                setOnClickListener { onRetry.invoke() }
+            }
         }
     }
 }
@@ -74,7 +88,9 @@ open class DrawerWidgetHostManager @Inject constructor(
     @param:ApplicationContext private val context: Context
 ) {
     val appWidgetManager: AppWidgetManager = AppWidgetManager.getInstance(context)
-    val appWidgetHost: AppWidgetHost = DrawerAppWidgetHost(context, APPWIDGET_HOST_ID)
+    val appWidgetHost: AppWidgetHost = DrawerAppWidgetHost(context, APPWIDGET_HOST_ID) { widgetId ->
+        triggerWidgetUpdate(widgetId)
+    }
 
     private val viewCache = mutableMapOf<Int, AppWidgetHostView>()
 
@@ -184,7 +200,12 @@ open class DrawerWidgetHostManager @Inject constructor(
 
         // 5. Attempt automatic binding
         val bound = try {
-            appWidgetManager.bindAppWidgetIdIfAllowed(newAppWidgetId, matchedProvider.provider, options)
+            appWidgetManager.bindAppWidgetIdIfAllowed(
+                newAppWidgetId,
+                matchedProvider.profile,
+                matchedProvider.provider,
+                options
+            )
         } catch (_: Exception) {
             false
         }
@@ -232,11 +253,14 @@ open class DrawerWidgetHostManager @Inject constructor(
     fun getOrCreateView(context: Context, appWidgetId: Int): AppWidgetHostView {
         val info = appWidgetManager.getAppWidgetInfo(appWidgetId)
         val cached = viewCache[appWidgetId]
-        val hostView = if (cached != null && cached.context === context) {
+        val canReuseCached = cached != null && cached.context === context && (info == null || cached.appWidgetInfo != null)
+        val hostView = if (canReuseCached) {
             cached
         } else {
             val fresh = appWidgetHost.createView(context, appWidgetId, info)
-            viewCache[appWidgetId] = fresh
+            if (info != null) {
+                viewCache[appWidgetId] = fresh
+            }
             fresh
         }
         (hostView.parent as? ViewGroup)?.removeView(hostView)
@@ -244,7 +268,7 @@ open class DrawerWidgetHostManager @Inject constructor(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.MATCH_PARENT
         )
-        if (info != null) {
+        if (canReuseCached && info != null) {
             try {
                 hostView.setAppWidget(appWidgetId, info)
             } catch (_: Exception) {}
@@ -294,7 +318,9 @@ open class DrawerWidgetHostManager @Inject constructor(
             appWidgetManager.installedProviders
         }
 
-        val grouped = rawProviders.groupBy { it.provider.packageName }
+        val grouped = rawProviders
+            .filter { isHostableWidgetProvider(it) }
+            .groupBy { it.provider.packageName }
         val result = mutableListOf<AppWidgetGroup>()
 
         for ((pkg, providers) in grouped) {
@@ -349,10 +375,49 @@ open class DrawerWidgetHostManager @Inject constructor(
         return result.sortedBy { it.appName.lowercase() }
     }
 
+    internal fun isHostableWidgetProvider(info: AppWidgetProviderInfo): Boolean {
+        val pkg = info.provider?.packageName ?: return false
+        if (pkg == context.packageName) return false
+        if (pkg in OEM_RESTRICTED_WIDGET_PACKAGES) return false
+        if (info.widgetCategory != 0 && (info.widgetCategory and AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN) == 0) {
+            return false
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && (info.widgetFeatures and WIDGET_FEATURE_HIDE_FROM_PICKER_FLAG) != 0) {
+            return false
+        }
+        return true
+    }
+
     companion object {
         const val APPWIDGET_HOST_ID = 2026
         const val REQUEST_PICK_APPWIDGET = 2027
         const val REQUEST_BIND_APPWIDGET = 2028
         const val REQUEST_CONFIGURE_APPWIDGET = 2029
+        private const val WIDGET_FEATURE_HIDE_FROM_PICKER_FLAG = 1 shl 2
+
+        // OEM system-launcher / assistant / SystemUI packages whose widgets rely on private non-@RemoteView classes or system-only permissions.
+        private val OEM_RESTRICTED_WIDGET_PACKAGES = setOf(
+            "com.miui.home",
+            "com.miui.personalassistant",
+            "com.miui.securitycenter",
+            "com.miui.weather2",
+            "com.miui.aod",
+            "com.sec.android.app.launcher",
+            "com.samsung.android.app.cocktailbarservice",
+            "com.oppo.launcher",
+            "com.coloros.assistantscreen",
+            "com.coloros.shelf",
+            "com.oplus.shelf",
+            "com.heytap.launcher",
+            "net.oneplus.launcher",
+            "com.bbk.launcher2",
+            "com.vivo.hiboard",
+            "com.huawei.android.launcher",
+            "com.hihonor.android.launcher",
+            "com.google.android.apps.nexuslauncher",
+            "com.android.systemui",
+            "com.android.launcher",
+            "com.android.launcher3"
+        )
     }
 }

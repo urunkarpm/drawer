@@ -1,6 +1,5 @@
 package com.urunkarpm.drawer.feature.home.component
 
-import android.appwidget.AppWidgetHostView
 import android.os.Bundle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -28,8 +27,6 @@ import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.material.icons.outlined.AspectRatio
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -60,22 +57,16 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.zIndex
 import com.urunkarpm.drawer.core.common.widget.DrawerWidgetHostManager
 import com.urunkarpm.drawer.core.model.WidgetItem
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.util.Locale
 import kotlin.math.abs
-
-private val widgetAppLabelCache = java.util.concurrent.ConcurrentHashMap<String, String>()
 
 @Composable
 fun IpodCoverFlowWidgetStack(
@@ -340,8 +331,8 @@ private fun CoverFlowWidgetItemCard(
     lockLayout: Boolean
 ) {
     var showMenu by remember { mutableStateOf(false) }
+    val appLabel = rememberWidgetAppLabel(widget.packageName)
 
-    val context = LocalContext.current
     Card(
         modifier = Modifier
             .fillMaxSize()
@@ -357,167 +348,16 @@ private fun CoverFlowWidgetItemCard(
         )
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
-            // Subtle branded loading placeholder beneath the widget view so user NEVER sees a blank void
-            var appLabel by remember(widget.packageName) {
-                mutableStateOf(widgetAppLabelCache[widget.packageName] ?: widget.packageName)
-            }
-            LaunchedEffect(widget.packageName) {
-                if (!widgetAppLabelCache.containsKey(widget.packageName)) {
-                    val label = withContext(Dispatchers.IO) {
-                        try {
-                            val pm = context.packageManager
-                            val app = pm.getApplicationInfo(widget.packageName, 0)
-                            pm.getApplicationLabel(app).toString()
-                        } catch (_: Exception) {
-                            widget.packageName
-                        }
-                    }
-                    widgetAppLabelCache[widget.packageName] = label
-                    appLabel = label
-                }
-            }
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.35f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Widgets,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                        tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
-                    )
-                    Text(
-                        text = appLabel,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
-                    )
-                }
-            }
-
-            // Widget Host View (strictly isolated to widget.appWidgetId)
-            AndroidView(
-                factory = { ctx ->
-                    try {
-                        var providerInfo = widgetHostManager.appWidgetManager.getAppWidgetInfo(widget.appWidgetId)
-                        var targetWidgetId = widget.appWidgetId
-                        if (providerInfo == null) {
-                            val reboundId = widgetHostManager.rebindOrRestoreWidget(
-                                packageName = widget.packageName,
-                                providerClassName = widget.providerClassName,
-                                existingAppWidgetId = widget.appWidgetId,
-                                spanX = widget.spanX,
-                                heightDp = widget.heightDp
-                            )
-                            if (reboundId != widget.appWidgetId) {
-                                providerInfo = widgetHostManager.appWidgetManager.getAppWidgetInfo(reboundId)
-                                if (providerInfo != null) {
-                                    targetWidgetId = reboundId
-                                }
-                            }
-                        }
-                        if (providerInfo == null) {
-                            android.widget.TextView(ctx).apply {
-                                text = "Widget unavailable (${widget.packageName})"
-                                setPadding(32, 32, 32, 32)
-                            }
-                        } else {
-                            val hostView = widgetHostManager.getOrCreateView(ctx, targetWidgetId)
-                            hostView.layoutParams = android.view.ViewGroup.LayoutParams(
-                                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-                                android.view.ViewGroup.LayoutParams.MATCH_PARENT
-                            )
-                            hostView
-                        }
-                    } catch (e: Exception) {
-                        android.widget.TextView(ctx).apply {
-                            text = "Widget unavailable (${widget.packageName})"
-                            setPadding(32, 32, 32, 32)
-                        }
-                    }
-                },
-                update = { view ->
-                    if (view is AppWidgetHostView) {
-                        view.layoutParams = android.view.ViewGroup.LayoutParams(
-                            android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-                            android.view.ViewGroup.LayoutParams.MATCH_PARENT
-                        )
-                        val density = view.resources.displayMetrics.density
-                        val widthDp = if (view.width > 0) (view.width / density).toInt() else 280
-                        val height = widget.heightDp
-                        val bundle = widgetHostManager.createWidgetOptionsBundle(widthDp, height)
-                        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
-                            view.updateAppWidgetSize(bundle, listOf(android.util.SizeF(widthDp.toFloat(), height.toFloat())))
-                        } else {
-                            @Suppress("DEPRECATION")
-                            view.updateAppWidgetSize(bundle, widthDp, height, widthDp, height)
-                        }
-                        if (view.childCount == 0) {
-                            widgetHostManager.triggerWidgetUpdate(view.appWidgetId)
-                        }
-                    }
-                },
-                modifier = Modifier
-                    .fillMaxSize()
-                    .clip(RoundedCornerShape(16.dp))
-                    .padding(4.dp)
-            )
-
-            // Background Card: Scrim Overlay intercepts clicks to bring that card to center
-            if (!isCenter) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(
-                                    Color.Black.copy(alpha = 0.22f),
-                                    Color.Black.copy(alpha = 0.40f)
-                                )
-                            )
-                        )
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null
-                        ) {
-                            onBringToCenter()
-                        }
-                )
-            }
-
-            // Context Menu button: ONLY on the active center card
-            if (isCenter && !lockLayout) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(6.dp)
-                ) {
-                    Surface(
-                        onClick = { showMenu = true },
-                        shape = RoundedCornerShape(6.dp),
-                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)),
-                        modifier = Modifier.size(26.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Default.MoreVert,
-                                contentDescription = "Widget Options",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                    }
-
-                    DropdownMenu(
+            Column(modifier = Modifier.fillMaxSize()) {
+                // Render the menu in a dedicated header row above AndroidView so OEM widget elevation/layers (e.g. Xiaomi MIUI/HyperOS) cannot occlude it.
+                if (!lockLayout) {
+                    WidgetCardHeader(
+                        appLabel = appLabel,
+                        showMenuButton = isCenter,
+                        menuContentDescription = "Widget Options",
                         expanded = showMenu,
-                        onDismissRequest = { showMenu = false }
+                        onOpenMenu = { showMenu = true },
+                        onDismissMenu = { showMenu = false }
                     ) {
                         DropdownMenuItem(
                             text = { Text("Resize Widget") },
@@ -565,6 +405,44 @@ private fun CoverFlowWidgetItemCard(
                         )
                     }
                 }
+
+                WidgetHostContainer(
+                    widget = widget,
+                    widgetHostManager = widgetHostManager,
+                    appLabel = appLabel,
+                    fallbackWidthDp = 280,
+                    useMeasuredHeight = true,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    androidViewModifier = Modifier
+                        .fillMaxSize()
+                        .clip(RoundedCornerShape(16.dp))
+                        .padding(4.dp)
+                )
+            }
+
+            // Background Card: Scrim Overlay intercepts clicks to bring that card to center
+            if (!isCenter) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    Color.Black.copy(alpha = 0.22f),
+                                    Color.Black.copy(alpha = 0.40f)
+                                )
+                            )
+                        )
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) {
+                            onBringToCenter()
+                        }
+                )
             }
         }
     }

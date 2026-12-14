@@ -1,5 +1,6 @@
 package com.urunkarpm.drawer.core.common.widget
 
+import android.appwidget.AppWidgetHostView
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
 import android.content.ComponentName
@@ -9,12 +10,14 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkConstructor
 import io.mockk.mockkStatic
-import io.mockk.spyk
 import io.mockk.unmockkAll
+import io.mockk.verify
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
@@ -120,7 +123,7 @@ class DrawerWidgetHostManagerTest {
         val mockInfo = TestWidgetProviderInfo(providerComponent)
         every { appWidgetManager.getAppWidgetInfo(99) } returns null
         every { appWidgetManager.installedProviders } returns listOf(mockInfo)
-        every { appWidgetManager.bindAppWidgetIdIfAllowed(105, providerComponent, any()) } returns true
+        every { appWidgetManager.bindAppWidgetIdIfAllowed(105, isNull(), providerComponent, any()) } returns true
 
         val resultId = manager.rebindOrRestoreWidget(
             packageName = "com.test.app",
@@ -129,5 +132,79 @@ class DrawerWidgetHostManagerTest {
         )
 
         assertEquals(105, resultId)
+    }
+
+    @Test
+    fun isHostableWidgetProvider_filtersOemRestrictedAndNonHomeWidgets() {
+        val manager = DrawerWidgetHostManager(context)
+
+        val miuiWidget = TestWidgetProviderInfo(
+            mockk { every { packageName } returns "com.miui.home" }
+        )
+        val systemUiWidget = TestWidgetProviderInfo(
+            mockk { every { packageName } returns "com.android.systemui" }
+        )
+        val keyguardOnlyWidget = TestWidgetProviderInfo(
+            mockk { every { packageName } returns "com.example.clock" }
+        ).apply {
+            widgetCategory = AppWidgetProviderInfo.WIDGET_CATEGORY_KEYGUARD
+        }
+        val regularWidget = TestWidgetProviderInfo(
+            mockk { every { packageName } returns "com.example.weather" }
+        ).apply {
+            widgetCategory = AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN
+        }
+
+        assertFalse(manager.isHostableWidgetProvider(miuiWidget))
+        assertFalse(manager.isHostableWidgetProvider(systemUiWidget))
+        assertFalse(manager.isHostableWidgetProvider(keyguardOnlyWidget))
+        assertTrue(manager.isHostableWidgetProvider(regularWidget))
+    }
+
+    @Test
+    fun isHostableWidgetProvider_filtersSelfPackage() {
+        val manager = DrawerWidgetHostManager(context)
+        val selfWidget = TestWidgetProviderInfo(
+            mockk { every { packageName } returns "com.urunkarpm.drawer" }
+        )
+        assertFalse(manager.isHostableWidgetProvider(selfWidget))
+    }
+
+    @Test
+    fun getOrCreateView_doesNotCacheUnboundViewWhenInfoIsNull() {
+        val firstView = mockk<AppWidgetHostView>(relaxed = true) {
+            every { this@mockk.context } returns this@DrawerWidgetHostManagerTest.context
+            every { appWidgetInfo } returns null
+            every { parent } returns null
+            every { childCount } returns 1
+        }
+        val secondView = mockk<AppWidgetHostView>(relaxed = true) {
+            every { this@mockk.context } returns this@DrawerWidgetHostManagerTest.context
+            every { appWidgetInfo } returns TestWidgetProviderInfo(
+                mockk { every { packageName } returns "com.example.weather" }
+            )
+            every { parent } returns null
+            every { childCount } returns 1
+        }
+        every { anyConstructed<DrawerAppWidgetHost>().createView(any(), 77, isNull()) } returns firstView
+        every { anyConstructed<DrawerAppWidgetHost>().createView(any(), 77, match { it != null }) } returns secondView
+
+        val manager = DrawerWidgetHostManager(context)
+
+        every { appWidgetManager.getAppWidgetInfo(77) } returns null
+        val unboundResult = manager.getOrCreateView(context, 77)
+        assertEquals(firstView, unboundResult)
+
+        val validInfo = TestWidgetProviderInfo(
+            mockk { every { packageName } returns "com.example.weather" }
+        )
+        every { appWidgetManager.getAppWidgetInfo(77) } returns validInfo
+        val boundResult = manager.getOrCreateView(context, 77)
+        assertEquals(secondView, boundResult)
+
+        // Third call with valid info should reuse cached secondView
+        val cachedResult = manager.getOrCreateView(context, 77)
+        assertEquals(secondView, cachedResult)
+        verify(exactly = 1) { anyConstructed<DrawerAppWidgetHost>().createView(context, 77, validInfo) }
     }
 }

@@ -505,7 +505,22 @@ fun HomeScreen(
                 }
                 val started = widgetHostManager.startConfigure(activity, appWidgetId)
                 if (!started) {
-                    completeWidgetAdd(appWidgetId)
+                    val isOptional = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P &&
+                        (info.widgetFeatures and android.appwidget.AppWidgetProviderInfo.WIDGET_FEATURE_CONFIGURATION_OPTIONAL) != 0
+                    if (isOptional) {
+                        completeWidgetAdd(appWidgetId)
+                    } else {
+                        widgetHostManager.deleteAppWidgetId(appWidgetId)
+                        targetDrawerIdForAdd = null
+                        viewModel.pendingAddTargetDrawerId = null
+                        pendingAppWidgetId = null
+                        viewModel.pendingAddAppWidgetId = null
+                        coroutineScope.launch {
+                            snackbarHostState.showSnackbar(
+                                context.getString(com.urunkarpm.drawer.core.common.R.string.widget_configure_error)
+                            )
+                        }
+                    }
                 }
             } else {
                 completeWidgetAdd(appWidgetId)
@@ -606,6 +621,7 @@ fun HomeScreen(
         val isAllowed = try {
             widgetHostManager.appWidgetManager.bindAppWidgetIdIfAllowed(
                 allocatedId,
+                info.profile,
                 info.provider,
                 options
             )
@@ -619,6 +635,7 @@ fun HomeScreen(
             val bindIntent = Intent(AppWidgetManager.ACTION_APPWIDGET_BIND).apply {
                 putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, allocatedId)
                 putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER, info.provider)
+                putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER_PROFILE, info.profile)
                 putExtra(AppWidgetManager.EXTRA_APPWIDGET_OPTIONS, options)
             }
             try {

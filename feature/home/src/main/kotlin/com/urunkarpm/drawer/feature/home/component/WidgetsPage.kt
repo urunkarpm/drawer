@@ -64,6 +64,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.urunkarpm.drawer.core.common.widget.DrawerWidgetHostManager
@@ -72,6 +73,7 @@ import com.urunkarpm.drawer.core.model.WidgetItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.material.icons.filled.MoreVert
 import com.urunkarpm.drawer.core.designsystem.theme.LocalHeaderFontFamily
 
@@ -571,6 +573,8 @@ private fun StandaloneWidgetCardItem(
 ) {
     var showMenu by remember { mutableStateOf(false) }
 
+    val appLabel = rememberWidgetAppLabel(widget.packageName)
+
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -583,199 +587,261 @@ private fun StandaloneWidgetCardItem(
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f))
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            val context = LocalContext.current
-            Box(
+            // Render the menu in a dedicated header row above AndroidView so OEM widget elevation/layers (e.g. Xiaomi MIUI/HyperOS) cannot occlude it.
+            if (!lockLayout) {
+                WidgetCardHeader(
+                    appLabel = appLabel,
+                    showMenuButton = true,
+                    menuContentDescription = "Options",
+                    expanded = showMenu,
+                    onOpenMenu = { showMenu = true },
+                    onDismissMenu = { showMenu = false }
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("Resize Widget") },
+                        leadingIcon = { Icon(Icons.Outlined.AspectRatio, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                        onClick = {
+                            showMenu = false
+                            onResize()
+                        }
+                    )
+                    if (drawers.isNotEmpty()) {
+                        DropdownMenuItem(
+                            text = { Text("Move into Drawer...") },
+                            leadingIcon = { Icon(Icons.AutoMirrored.Filled.DriveFileMove, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                            onClick = {
+                                showMenu = false
+                                onMoveToDrawer()
+                            }
+                        )
+                    }
+                    if (index > 0) {
+                        DropdownMenuItem(
+                            text = { Text("Move Up") },
+                            leadingIcon = { Icon(Icons.Default.KeyboardArrowUp, contentDescription = null) },
+                            onClick = {
+                                showMenu = false
+                                onMoveUp()
+                            }
+                        )
+                    }
+                    if (index < totalWidgets - 1) {
+                        DropdownMenuItem(
+                            text = { Text("Move Down") },
+                            leadingIcon = { Icon(Icons.Default.KeyboardArrowDown, contentDescription = null) },
+                            onClick = {
+                                showMenu = false
+                                onMoveDown()
+                            }
+                        )
+                    }
+                    DropdownMenuItem(
+                        text = { Text("Delete Widget", color = MaterialTheme.colorScheme.error) },
+                        leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+                        onClick = {
+                            showMenu = false
+                            onDelete()
+                        }
+                    )
+                }
+            }
+
+            WidgetHostContainer(
+                widget = widget,
+                widgetHostManager = widgetHostManager,
+                appLabel = appLabel,
+                fallbackWidthDp = if (widget.spanX <= 2) 160 else 340,
+                useMeasuredHeight = false,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(widget.heightDp.dp)
                     .clip(RoundedCornerShape(16.dp))
                     .padding(4.dp)
-            ) {
-                // Subtle branded loading placeholder beneath the widget view so user NEVER sees a blank void
-                var appLabel by remember(widget.packageName) {
-                    mutableStateOf(widgetAppLabelCache[widget.packageName] ?: widget.packageName)
-                }
-                LaunchedEffect(widget.packageName) {
-                    if (!widgetAppLabelCache.containsKey(widget.packageName)) {
-                        val label = withContext(Dispatchers.IO) {
-                            try {
-                                val pm = context.packageManager
-                                val app = pm.getApplicationInfo(widget.packageName, 0)
-                                pm.getApplicationLabel(app).toString()
-                            } catch (_: Exception) {
-                                widget.packageName
-                            }
-                        }
-                        widgetAppLabelCache[widget.packageName] = label
-                        appLabel = label
-                    }
-                }
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.35f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Widgets,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                            tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
-                        )
-                        Text(
-                            text = appLabel,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
-                        )
-                    }
-                }
+            )
+        }
+    }
+}
 
-                AndroidView(
-                    factory = { ctx ->
-                        try {
-                            var providerInfo = widgetHostManager.appWidgetManager.getAppWidgetInfo(widget.appWidgetId)
-                            var targetWidgetId = widget.appWidgetId
-                            if (providerInfo == null) {
-                                val reboundId = widgetHostManager.rebindOrRestoreWidget(
-                                    packageName = widget.packageName,
-                                    providerClassName = widget.providerClassName,
-                                    existingAppWidgetId = widget.appWidgetId,
-                                    spanX = widget.spanX,
-                                    heightDp = widget.heightDp
-                                )
-                                if (reboundId != widget.appWidgetId) {
-                                    providerInfo = widgetHostManager.appWidgetManager.getAppWidgetInfo(reboundId)
-                                    if (providerInfo != null) {
-                                        targetWidgetId = reboundId
-                                    }
-                                }
-                            }
-                            if (providerInfo == null) {
-                                android.widget.TextView(ctx).apply {
-                                    text = "Widget unavailable (${widget.packageName})"
-                                    setPadding(32, 32, 32, 32)
-                                }
-                            } else {
-                                val hostView = widgetHostManager.getOrCreateView(ctx, targetWidgetId)
-                                hostView.layoutParams = android.view.ViewGroup.LayoutParams(
-                                    android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-                                    android.view.ViewGroup.LayoutParams.MATCH_PARENT
-                                )
-                                hostView
-                            }
-                        } catch (e: Exception) {
-                            android.widget.TextView(ctx).apply {
-                                text = "Widget unavailable (${widget.packageName})"
-                                setPadding(32, 32, 32, 32)
-                            }
-                        }
-                    },
-                    update = { view ->
-                        if (view is AppWidgetHostView) {
-                            view.layoutParams = android.view.ViewGroup.LayoutParams(
-                                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-                                android.view.ViewGroup.LayoutParams.MATCH_PARENT
-                            )
-                            val density = view.resources.displayMetrics.density
-                            val widthDp = if (view.width > 0) (view.width / density).toInt() else (if (widget.spanX <= 2) 160 else 340)
-                            val heightDp = widget.heightDp
-                            val bundle = widgetHostManager.createWidgetOptionsBundle(widthDp, heightDp)
-                            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
-                                view.updateAppWidgetSize(bundle, listOf(android.util.SizeF(widthDp.toFloat(), heightDp.toFloat())))
-                            } else {
-                                @Suppress("DEPRECATION")
-                                view.updateAppWidgetSize(bundle, widthDp, heightDp, widthDp, heightDp)
-                            }
-                            if (view.childCount == 0) {
-                                widgetHostManager.triggerWidgetUpdate(view.appWidgetId)
-                            }
-                        }
-                    },
-                    modifier = Modifier.fillMaxSize()
-                )
-
-                // Menu button in top corner if layout is not locked
-                if (!lockLayout) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(6.dp)
-                    ) {
-                        Surface(
-                            onClick = { showMenu = true },
-                            shape = RoundedCornerShape(6.dp),
-                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)),
-                            modifier = Modifier.size(26.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Default.MoreVert,
-                                    contentDescription = "Options",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                        }
-
-                        DropdownMenu(
-                            expanded = showMenu,
-                            onDismissRequest = { showMenu = false }
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text("Resize Widget") },
-                                leadingIcon = { Icon(Icons.Outlined.AspectRatio, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                                onClick = {
-                                    showMenu = false
-                                    onResize()
-                                }
-                            )
-                            if (drawers.isNotEmpty()) {
-                                DropdownMenuItem(
-                                    text = { Text("Move into Drawer...") },
-                                    leadingIcon = { Icon(Icons.AutoMirrored.Filled.DriveFileMove, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                                    onClick = {
-                                        showMenu = false
-                                        onMoveToDrawer()
-                                    }
-                                )
-                            }
-                            if (index > 0) {
-                                DropdownMenuItem(
-                                    text = { Text("Move Up") },
-                                    leadingIcon = { Icon(Icons.Default.KeyboardArrowUp, contentDescription = null) },
-                                    onClick = {
-                                        showMenu = false
-                                        onMoveUp()
-                                    }
-                                )
-                            }
-                            if (index < totalWidgets - 1) {
-                                DropdownMenuItem(
-                                    text = { Text("Move Down") },
-                                    leadingIcon = { Icon(Icons.Default.KeyboardArrowDown, contentDescription = null) },
-                                    onClick = {
-                                        showMenu = false
-                                        onMoveDown()
-                                    }
-                                )
-                            }
-                            DropdownMenuItem(
-                                text = { Text("Delete Widget", color = MaterialTheme.colorScheme.error) },
-                                leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
-                                onClick = {
-                                    showMenu = false
-                                    onDelete()
-                                }
-                            )
-                        }
-                    }
+@Composable
+internal fun rememberWidgetAppLabel(packageName: String): String {
+    val context = LocalContext.current
+    var appLabel by remember(packageName) {
+        mutableStateOf(widgetAppLabelCache[packageName] ?: packageName)
+    }
+    LaunchedEffect(packageName) {
+        if (!widgetAppLabelCache.containsKey(packageName)) {
+            val label = withContext(Dispatchers.IO) {
+                try {
+                    val pm = context.packageManager
+                    val app = pm.getApplicationInfo(packageName, 0)
+                    pm.getApplicationLabel(app).toString()
+                } catch (_: Exception) {
+                    packageName
                 }
             }
+            widgetAppLabelCache[packageName] = label
+            appLabel = label
+        }
+    }
+    return appLabel
+}
+
+@Composable
+internal fun WidgetHostContainer(
+    widget: WidgetItem,
+    widgetHostManager: DrawerWidgetHostManager,
+    appLabel: String,
+    fallbackWidthDp: Int,
+    useMeasuredHeight: Boolean,
+    modifier: Modifier = Modifier,
+    androidViewModifier: Modifier = Modifier.fillMaxSize()
+) {
+    Box(modifier = modifier) {
+        // Subtle branded loading placeholder beneath the widget view so user NEVER sees a blank void
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.35f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Widgets,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                    tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
+                )
+                Text(
+                    text = appLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                )
+            }
+        }
+
+        // Widget Host View (strictly isolated to widget.appWidgetId)
+        AndroidView(
+            factory = { ctx ->
+                try {
+                    var providerInfo = widgetHostManager.appWidgetManager.getAppWidgetInfo(widget.appWidgetId)
+                    var targetWidgetId = widget.appWidgetId
+                    if (providerInfo == null) {
+                        val reboundId = widgetHostManager.rebindOrRestoreWidget(
+                            packageName = widget.packageName,
+                            providerClassName = widget.providerClassName,
+                            existingAppWidgetId = widget.appWidgetId,
+                            spanX = widget.spanX,
+                            heightDp = widget.heightDp
+                        )
+                        if (reboundId != widget.appWidgetId) {
+                            providerInfo = widgetHostManager.appWidgetManager.getAppWidgetInfo(reboundId)
+                            if (providerInfo != null) {
+                                targetWidgetId = reboundId
+                            }
+                        }
+                    }
+                    if (providerInfo == null) {
+                        android.widget.TextView(ctx).apply {
+                            text = "Widget unavailable (${widget.packageName})"
+                            setPadding(32, 32, 32, 32)
+                        }
+                    } else {
+                        val hostView = widgetHostManager.getOrCreateView(ctx, targetWidgetId)
+                        hostView.layoutParams = android.view.ViewGroup.LayoutParams(
+                            android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                            android.view.ViewGroup.LayoutParams.MATCH_PARENT
+                        )
+                        hostView
+                    }
+                } catch (_: Exception) {
+                    android.widget.TextView(ctx).apply {
+                        text = "Widget unavailable (${widget.packageName})"
+                        setPadding(32, 32, 32, 32)
+                    }
+                }
+            },
+            update = { view ->
+                if (view is AppWidgetHostView) {
+                    view.layoutParams = android.view.ViewGroup.LayoutParams(
+                        android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                        android.view.ViewGroup.LayoutParams.MATCH_PARENT
+                    )
+                    val density = view.resources.displayMetrics.density
+                    val widthDp = if (view.width > 0) (view.width / density).toInt() else fallbackWidthDp
+                    val heightDp = if (useMeasuredHeight && view.height > 0) (view.height / density).toInt() else widget.heightDp
+                    val bundle = widgetHostManager.createWidgetOptionsBundle(widthDp, heightDp)
+                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                        view.updateAppWidgetSize(bundle, listOf(android.util.SizeF(widthDp.toFloat(), heightDp.toFloat())))
+                    } else {
+                        @Suppress("DEPRECATION")
+                        view.updateAppWidgetSize(bundle, widthDp, heightDp, widthDp, heightDp)
+                    }
+                    if (view.childCount == 0) {
+                        widgetHostManager.triggerWidgetUpdate(view.appWidgetId)
+                    }
+                }
+            },
+            modifier = androidViewModifier
+        )
+    }
+}
+
+@Composable
+internal fun WidgetCardHeader(
+    appLabel: String,
+    showMenuButton: Boolean,
+    menuContentDescription: String,
+    expanded: Boolean,
+    onOpenMenu: () -> Unit,
+    onDismissMenu: () -> Unit,
+    menuItems: @Composable ColumnScope.() -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(
+            text = appLabel,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = 8.dp)
+        )
+        if (showMenuButton) {
+            Box {
+                Surface(
+                    onClick = onOpenMenu,
+                    shape = RoundedCornerShape(6.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.7f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)),
+                    modifier = Modifier.size(26.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Default.MoreVert,
+                            contentDescription = menuContentDescription,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+                DropdownMenu(
+                    expanded = expanded,
+                    onDismissRequest = onDismissMenu,
+                    content = menuItems
+                )
+            }
+        } else {
+            Spacer(modifier = Modifier.size(26.dp))
         }
     }
 }
