@@ -16,6 +16,7 @@ import com.urunkarpm.drawer.core.model.NotificationSwipeAction
 import com.urunkarpm.drawer.core.model.TodoSettings
 import com.urunkarpm.drawer.core.model.WeatherInfo
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.encodeToString
@@ -469,7 +470,9 @@ class DrawerPreferencesDataSource @Inject constructor(
         }
     }
 
-    val activeIconPack: Flow<String?> = dataStore.data.map { it[PreferencesKeys.ACTIVE_ICON_PACK] }
+    val activeIconPack: Flow<String?> = dataStore.data
+        .map { it[PreferencesKeys.ACTIVE_ICON_PACK] }
+        .distinctUntilChanged()
     // ponytail: default icon shape is CIRCLE across launcher preferences
     val adaptiveIconShape: Flow<String> = dataStore.data.map { it[PreferencesKeys.ADAPTIVE_ICON_SHAPE] ?: "CIRCLE" }
     // ponytail: drawer title animation mode on open/close (ACCENT_POP, FLUID_SPRING, KINETIC_DECEL, SNAPPY, OFF)

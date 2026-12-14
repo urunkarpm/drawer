@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -53,6 +54,9 @@ class AppRepository @Inject constructor(
     private val _iconCacheVersion = MutableStateFlow(0)
     val iconCacheVersion: StateFlow<Int> = _iconCacheVersion.asStateFlow()
 
+    private val _evictedPackage = MutableSharedFlow<String>(replay = 0, extraBufferCapacity = 16)
+    val evictedPackage: SharedFlow<String> = _evictedPackage.asSharedFlow()
+
     private val iconCache = LruCache<String, Drawable>(500)
     private val activityInfoCache = java.util.concurrent.ConcurrentHashMap<String, android.content.pm.LauncherActivityInfo>()
     private val scope = CoroutineScope(SupervisorJob() + ioDispatcher)
@@ -64,14 +68,14 @@ class AppRepository @Inject constructor(
         }
         preferencesDataSource?.let { prefs ->
             scope.launch {
-                prefs.activeIconPack.drop(1).collect {
+                prefs.activeIconPack.distinctUntilChanged().drop(1).collect {
                     clearIconCache()
                 }
             }
         }
         iconPackRepositoryProvider?.let { provider ->
             scope.launch {
-                provider.get().overrides.drop(1).collect {
+                provider.get().overrides.distinctUntilChanged().drop(1).collect {
                     clearIconCache()
                 }
             }
@@ -252,7 +256,7 @@ class AppRepository @Inject constructor(
         for (k in keysToRemove) {
             iconCache.remove(k)
         }
-        _iconCacheVersion.value++
+        _evictedPackage.tryEmit(packageName)
     }
 
     fun clearIconCache() {

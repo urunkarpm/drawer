@@ -67,6 +67,16 @@ object AppIconCache {
         cache.remove(key)
     }
 
+    fun removeByPrefix(prefix: String) {
+        val keys = cache.snapshot().keys.filter { it.startsWith(prefix) }
+        for (k in keys) {
+            cache.remove(k)
+        }
+        if (keys.isNotEmpty()) {
+            cacheVersion++
+        }
+    }
+
     fun clear() {
         cache.evictAll()
         cacheVersion++
@@ -160,7 +170,8 @@ private fun AppIconContent(
     size: Dp,
     label: String,
     isWorkProfile: Boolean,
-    iconShape: Shape
+    iconShape: Shape,
+    isLoading: Boolean = false
 ) {
     Box(
         modifier = modifier.size(size),
@@ -191,15 +202,17 @@ private fun AppIconContent(
                 modifier = Modifier
                     .size(size)
                     .clip(iconShape)
-                    .background(androidx.compose.ui.graphics.Color(0xFF3DDC84)),
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.35f)),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    imageVector = Icons.Default.Android,
-                    contentDescription = label,
-                    tint = androidx.compose.ui.graphics.Color.White,
-                    modifier = Modifier.size(size * 0.65f)
-                )
+                if (!isLoading) {
+                    Icon(
+                        imageVector = Icons.Default.Android,
+                        contentDescription = label,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
+                        modifier = Modifier.size(size * 0.5f)
+                    )
+                }
             }
         }
 
@@ -235,9 +248,11 @@ private fun AsyncAppIconContent(
     iconShape: Shape
 ) {
     var loadedBitmap by remember(composeKey) { mutableStateOf(AppIconCache.get(baseKey)) }
+    var isLoading by remember(composeKey) { mutableStateOf(loadedBitmap == null && iconLoader != null) }
 
     if (loadedBitmap == null && iconLoader != null) {
         LaunchedEffect(composeKey) {
+            isLoading = true
             val bmp = withContext(Dispatchers.IO) {
                 AppIconCache.get(baseKey) ?: run {
                     val d = iconLoader()
@@ -249,6 +264,7 @@ private fun AsyncAppIconContent(
             if (bmp != null) {
                 loadedBitmap = bmp
             }
+            isLoading = false
         }
     }
 
@@ -258,6 +274,7 @@ private fun AsyncAppIconContent(
         size = size,
         label = label,
         isWorkProfile = isWorkProfile,
-        iconShape = iconShape
+        iconShape = iconShape,
+        isLoading = isLoading
     )
 }

@@ -12,8 +12,10 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -106,5 +108,38 @@ class AppRepositoryTest {
         testScheduler.advanceUntilIdle()
 
         coVerify { prefs.recordAppLaunchWithContext(app.componentKey, any()) }
+    }
+
+    @Test
+    fun activeIconPack_emittingUnchangedValue_doesNotClearIconCache() = runTest(testDispatcher) {
+        val packFlow = MutableSharedFlow<String?>(replay = 1)
+        packFlow.tryEmit(null)
+        val prefs: com.urunkarpm.drawer.core.datastore.DrawerPreferencesDataSource = mockk(relaxed = true)
+        every { prefs.activeIconPack } returns packFlow
+
+        val repository = AppRepository(context, testDispatcher, preferencesDataSource = prefs)
+        testScheduler.advanceUntilIdle()
+        assertEquals(0, repository.iconCacheVersion.value)
+
+        // Simulate unrelated DataStore write re-emitting the same activeIconPack value
+        packFlow.emit(null)
+        testScheduler.advanceUntilIdle()
+        assertEquals(0, repository.iconCacheVersion.value)
+    }
+
+    @Test
+    fun activeIconPack_emittingNewValue_clearsIconCache() = runTest(testDispatcher) {
+        val packFlow = MutableSharedFlow<String?>(replay = 1)
+        packFlow.tryEmit(null)
+        val prefs: com.urunkarpm.drawer.core.datastore.DrawerPreferencesDataSource = mockk(relaxed = true)
+        every { prefs.activeIconPack } returns packFlow
+
+        val repository = AppRepository(context, testDispatcher, preferencesDataSource = prefs)
+        testScheduler.advanceUntilIdle()
+        assertEquals(0, repository.iconCacheVersion.value)
+
+        packFlow.emit("com.example.iconpack")
+        testScheduler.advanceUntilIdle()
+        assertEquals(1, repository.iconCacheVersion.value)
     }
 }

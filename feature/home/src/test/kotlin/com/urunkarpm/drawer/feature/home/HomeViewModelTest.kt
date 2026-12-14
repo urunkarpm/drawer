@@ -137,6 +137,7 @@ class HomeViewModelTest {
     fun setUp() {
         Dispatchers.setMain(testDispatcher)
         every { appRepository.installedApps } returns appsFlow
+        every { appRepository.evictedPackage } returns kotlinx.coroutines.flow.MutableSharedFlow()
         every { weatherRepository.weatherInfo } returns weatherFlow
         every { preferencesDataSource.is24Hour } returns is24HourFlow
         every { preferencesDataSource.showWeather } returns showWeatherFlow

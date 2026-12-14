@@ -672,6 +672,17 @@ class HomeViewModel @Inject constructor(
                 }
             }
         }
+        viewModelScope.launch {
+            appRepository.evictedPackage.collect { pkg ->
+                AppIconCache.removeByPrefix("$pkg/")
+                val pkgApps = appRepository.installedApps.value.filter { it.packageName == pkg }
+                if (pkgApps.isNotEmpty()) {
+                    launch(Dispatchers.IO) {
+                        prewarmAppIcons(pkgApps)
+                    }
+                }
+            }
+        }
         viewModelScope.launch(Dispatchers.IO) {
             dockRepository.dockItems.collect { dockItems ->
                 val apps = appRepository.installedApps.first()
