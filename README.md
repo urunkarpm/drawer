@@ -38,28 +38,44 @@
 
 ---
 
-## Introduction
+## Why Drawer?
 
-<!-- ponytail: Concise technical introduction. Ceiling: focuses on utility over marketing prose. Upgrade path: add user testimonials if promotional material is necessary. -->
+**Most home screens are built to steal your attention.** Red notification badges, six pages of scattered icons, news feeds, and sponsored search bars turn every app launch into a distraction.
 
-Drawer is a fast Android launcher that replaces multi-page icon grids with expandable category drawers.
+**Drawer is built for speed and calm.** Everything stays tucked into pure AMOLED black accordion drawers behind a floating frosted-glass dock — keeping your primary tools one tap away in under a second.
 
-Most mobile home screens encourage distraction. They display news feeds, sponsored recommendations, and constant badge counts. Finding a specific application often requires scanning through multiple dense pages.
-
-Drawer organizes tools around intentional workflows. The interface keeps all primary tools accessible in under one second while hiding unused applications from view.
-
-```
-  Traditional Launchers                     Drawer Launcher
- ┌──────────────────────┐                  ┌──────────────────────┐
- │ [App] [App] [App]  🔴│  Visual Clutter  │      09:41 AM        │  Glance Header &
- │ [App] [App] [App]  🔴│  Badge Overload  │  22°C ☀️  45W Turbo  │  Battery Statistics
- │ [App] [App] [App]  🔴│  News Feed       │                      │
- │ ── Page 1 of 6 ──────│  Excessive Pages │ ┌──────────────────┐ │  Single Focus Area
- │ 🔍 Sponsored search  │  Ad Tracking     │ │ 📁 Work (4 apps) │ │  Expandable Drawer
- └──────────────────────┘                  │ └──────────────────┘ │
-                                           │   [ 📞  💬  🌐 ]     │  Dock Bar
-                                           └──────────────────────┘
-```
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>🗂️ Accordion Category Drawers</h3>
+      <p>Group apps by workflow (<strong>Work</strong>, <strong>Communication</strong>, <strong>Finance</strong>). One tap expands a drawer; other drawers stay closed. Automatically collapses when you launch an app.</p>
+    </td>
+    <td width="50%" valign="top">
+      <h3>🔒 Biometric Private Vault</h3>
+      <p>Swipe the rightmost dock icon to unlock sensitive apps behind Android <code>BiometricPrompt</code>. Vaulted apps are completely hidden from search, the main drawer, and the A–Z index.</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>⚡ Instant Frecency &amp; A–Z Rail</h3>
+      <p>On-device frecency ranking surfaces your most-used apps automatically. Type any character to filter, or drag along the screen edge to jump to any letter.</p>
+    </td>
+    <td width="50%" valign="top">
+      <h3>🔋 Live Power &amp; Speed Telemetry</h3>
+      <p>Tap the Glance Header pill to inspect real-time charging wattage (e.g. <code>45W Turbo</code>), voltage, battery temperature, and run an integrated CDN speed test.</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>🪟 Collapsible 3D Widget Stacks</h3>
+      <p>Swipe through interactive widgets with hardware-accelerated depth effects inside collapsible drawers—without sacrificing permanent home screen space.</p>
+    </td>
+    <td width="50%" valign="top">
+      <h3>🔕 Distraction Control &amp; 100% Offline</h3>
+      <p>Group notifications by app, quick-mute noisy threads (1h / 24h / forever), mask previews, and enable Monochrome Mode. Zero ads, zero analytics, zero cloud accounts.</p>
+    </td>
+  </tr>
+</table>
 
 ---
 
@@ -161,12 +177,11 @@ The home screen consists of five primary components:
 
 ## Installation and Setup
 
-You can configure Drawer in less than one minute using the built-in welcome tour:
+Set up **Drawer** in under 60 seconds using the built-in welcome tour:
 
-```
-Step 1: Download and Install ───► Step 2: Set Default ───► Step 3: Organize Apps
-Download app-release.apk          Press Home → Drawer      Create categories
-```
+1. **Download & Install** — Grab [`app-release.apk`](app-release.apk) or build from source.
+2. **Set as Default** — Press **Home**, select **Drawer**, and tap **Always**.
+3. **Organize** — Create your workflow drawers in the quick welcome tour.
 
 ### Option A: Install Pre-Built APK
 1. Download [`app-release.apk`](app-release.apk) from this repository or the [GitHub Releases](https://github.com/urunkarpm/drawer/releases) page.
