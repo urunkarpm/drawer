@@ -17,6 +17,25 @@
   <img src="https://img.shields.io/badge/Privacy-100%25%20Offline%20%7C%20Zero%20Telemetry-success.svg?style=for-the-badge" alt="100% Offline" />
 </p>
 
+<p align="center">
+  <a href="#installation-and-setup">Install</a> •
+  <a href="#key-capabilities">Capabilities</a> •
+  <a href="#navigation-gestures">Gestures</a> •
+  <a href="#architecture-and-tech-stack">Architecture</a>
+</p>
+
+<p align="center">
+  <a href="docs/media/drawer-launch.mp4" title="Watch full 1080p launch video with audio">
+    <img src="docs/media/drawer-preview.gif" width="840" alt="Drawer Launch Video Preview" />
+  </a>
+</p>
+<p align="center">
+  <sub>🎬 <a href="docs/media/drawer-launch.mp4"><strong>Watch the full 1080p launch video (with audio)</strong></a> · <a href="docs/media/drawer-poster.jpg">Poster</a></sub>
+</p>
+
+> [!NOTE]
+> **Six pages of icons just to open one app?** Drawer keeps your home screen pure AMOLED black with expandable category drawers, a floating frosted-glass dock, and a biometric private app vault — **100% offline with zero telemetry**.
+
 ---
 
 ## Introduction
