@@ -18,6 +18,7 @@
 </p>
 
 <p align="center">
+  <a href="#screenshots">Screenshots</a> •
   <a href="#installation-and-setup">Install</a> •
   <a href="#key-capabilities">Capabilities</a> •
   <a href="#navigation-gestures">Gestures</a> •
@@ -73,6 +74,35 @@
     <td width="50%" valign="top">
       <h3>🔕 Distraction Control &amp; 100% Offline</h3>
       <p>Group notifications by app, quick-mute noisy threads (1h / 24h / forever), mask previews, and enable Monochrome Mode. Zero ads, zero analytics, zero cloud accounts.</p>
+    </td>
+  </tr>
+</table>
+
+---
+
+## Screenshots
+
+<table>
+  <tr>
+    <td align="center" width="25%">
+      <img src="docs/media/screenshot-home.jpg" width="210" alt="Home Screen with Glance Header, Notification Hub, Accordion Drawers, and Floating Dock" />
+      <br />
+      <sub><strong>Home Screen</strong><br />Glance Header, Notification Hub &amp; Accordion Drawers</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="docs/media/screenshot-all-apps.jpg" width="210" alt="All-Apps Drawer with 6-column grid, A-Z index rail, frecency bar, and search" />
+      <br />
+      <sub><strong>All-Apps Drawer</strong><br />6-Column Grid, Frecency Bar &amp; A–Z Rail</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="docs/media/screenshot-todo.jpg" width="210" alt="Offline Task Organizer with To-Do filters and New Task sheet" />
+      <br />
+      <sub><strong>Offline Task Organizer</strong><br />Filters, Priorities &amp; Geofence Alerts</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="docs/media/screenshot-widgets.jpg" width="210" alt="Widgets Feed with Collapsible 3D Widget Stack" />
+      <br />
+      <sub><strong>Widgets Feed</strong><br />Collapsible 3D Widget Stack</sub>
     </td>
   </tr>
 </table>
