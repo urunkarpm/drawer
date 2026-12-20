@@ -1020,7 +1020,8 @@ private fun FrequentAppsRow(
     onDragDropResult: ((DragDropResult) -> Unit)?,
     modifier: Modifier = Modifier
 ) {
-    // ponytail: suggested row always displays exactly 6 apps for consistent visual grounding across all grid density preferences; ceiling: fixed 6 slots; upgrade path: customizable suggestions count in look settings.
+    // Keep a consistent six-position recommendation strip without inventing apps
+    // when the user has not built enough usage history yet.
     val itemsToShow = remember(frequentApps) { frequentApps.take(6) }
     if (itemsToShow.isEmpty()) return
 
@@ -1030,48 +1031,53 @@ private fun FrequentAppsRow(
     val suggestedFontSize = 10.sp * LocalAppLabelScale.current
     val suggestedSpacing = 6.dp
 
-    Row(
+    Column(
         modifier = modifier
             .fillMaxWidth()
             .wrapContentWidth(Alignment.CenterHorizontally)
             .widthIn(max = 760.dp)
-            .padding(
-                start = horizontalPadding,
-                end = horizontalPadding,
-                top = 4.dp,
-                bottom = 6.dp
-            ),
-        horizontalArrangement = Arrangement.spacedBy(suggestedSpacing, Alignment.CenterHorizontally),
-        verticalAlignment = Alignment.CenterVertically
+            .padding(horizontal = horizontalPadding, vertical = 4.dp)
     ) {
-        val emptySlots = (6 - itemsToShow.size).coerceAtLeast(0)
-        val leftSpacers = emptySlots / 2
-        val rightSpacers = emptySlots - leftSpacers
+        Text(
+            text = "Suggested",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 2.dp, bottom = 2.dp)
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(suggestedSpacing, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            val emptySlots = (6 - itemsToShow.size).coerceAtLeast(0)
+            val leftSpacers = emptySlots / 2
+            val rightSpacers = emptySlots - leftSpacers
 
-        repeat(leftSpacers) {
-            Spacer(modifier = Modifier.weight(1f))
-        }
-        for (app in itemsToShow) {
-            Box(
-                modifier = Modifier.weight(1f),
-                contentAlignment = Alignment.Center
-            ) {
-                AppItemView(
-                    app = app,
-                    onAppClick = onAppClick,
-                    onAppLongClick = onAppLongClick,
-                    iconLoader = iconLoader,
-                    iconSize = iconSize,
-                    itemHorizontalPadding = 1.dp,
-                    labelFontSize = suggestedFontSize,
-                    iconShape = iconShape,
-                    dragDropState = dragDropState,
-                    onDragDropResult = onDragDropResult
-                )
+            repeat(leftSpacers) {
+                Spacer(modifier = Modifier.weight(1f))
             }
-        }
-        repeat(rightSpacers) {
-            Spacer(modifier = Modifier.weight(1f))
+            for (app in itemsToShow) {
+                Box(
+                    modifier = Modifier.weight(1f),
+                    contentAlignment = Alignment.Center
+                ) {
+                    AppItemView(
+                        app = app,
+                        onAppClick = onAppClick,
+                        onAppLongClick = onAppLongClick,
+                        iconLoader = iconLoader,
+                        iconSize = iconSize,
+                        itemHorizontalPadding = 1.dp,
+                        labelFontSize = suggestedFontSize,
+                        iconShape = iconShape,
+                        dragDropState = dragDropState,
+                        onDragDropResult = onDragDropResult
+                    )
+                }
+            }
+            repeat(rightSpacers) {
+                Spacer(modifier = Modifier.weight(1f))
+            }
         }
     }
 }
