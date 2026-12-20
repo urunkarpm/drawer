@@ -73,14 +73,14 @@ fun SettingsSectionHeader(
     modifier: Modifier = Modifier
 ) {
     Text(
-        text = title.uppercase(),
-        style = MaterialTheme.typography.labelMedium.copy(
-            letterSpacing = 1.2.sp,
-            fontWeight = FontWeight.Bold
+        text = title,
+        style = MaterialTheme.typography.titleSmall.copy(
+            letterSpacing = 0.2.sp,
+            fontWeight = FontWeight.SemiBold
         ),
-        color = MaterialTheme.colorScheme.primary,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
         fontFamily = GoogleSansFontFamily,
-        modifier = modifier.padding(horizontal = 4.dp, vertical = 6.dp)
+        modifier = modifier.padding(horizontal = 2.dp, vertical = 4.dp)
     )
 }
 
@@ -103,20 +103,20 @@ fun SettingsNavTileRow(
                 crispHaptics.click()
                 onClick()
             }
-            .padding(horizontal = 12.dp, vertical = 14.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Surface(
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
-            modifier = Modifier.size(42.dp)
+            shape = RoundedCornerShape(13.dp),
+            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f),
+            modifier = Modifier.size(40.dp)
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
                     tint = iconTint,
-                    modifier = Modifier.size(22.dp)
+                    modifier = Modifier.size(20.dp)
                 )
             }
         }
@@ -137,7 +137,7 @@ fun SettingsNavTileRow(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
