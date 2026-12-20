@@ -12,8 +12,8 @@ android {
 
     defaultConfig {
         applicationId = "com.urunkarpm.drawer"
-        versionCode = 55
-        versionName = "2.10.22"
+        versionCode = 56
+        versionName = "2.10.23"
     }
 
     val keystoreFile = rootProject.file("keystore/drawer-release.jks")
