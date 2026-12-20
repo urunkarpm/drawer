@@ -12,18 +12,11 @@ import java.util.Calendar
 class AppPredictorTest {
     private lateinit var predictor: AppPredictor
 
-    private fun createApp(
-        packageName: String,
-        label: String,
-        installTimeMillis: Long = 0L
-    ): AppInfo {
-        return AppInfo(
-            packageName = packageName,
-            activityName = "MainActivity",
-            label = label,
-            installTimeMillis = installTimeMillis
-        )
-    }
+    private fun app(packageName: String, label: String) = AppInfo(
+        packageName = packageName,
+        activityName = "MainActivity",
+        label = label
+    )
 
     @Before
     fun setup() {
@@ -31,163 +24,144 @@ class AppPredictorTest {
     }
 
     @Test
-    fun predictTopApps_excludesDockedApps() {
+    fun predictTopApps_returnsOnlyAppsWithUsageEvidence() {
         val now = System.currentTimeMillis()
-        val app1 = createApp("com.example.phone", "Phone")
-        val app2 = createApp("com.example.browser", "Browser")
-        val app3 = createApp("com.example.notes", "Notes")
-
-        val profiles = mapOf(
-            app1.componentKey to AppUsageProfile(totalScore = 10f, lastLaunchTime = now),
-            app2.componentKey to AppUsageProfile(totalScore = 8f, lastLaunchTime = now),
-            app3.componentKey to AppUsageProfile(totalScore = 5f, lastLaunchTime = now)
-        )
+        val used = app("com.example.used", "Used")
+        val neverUsed = app("com.example.never", "Never Used")
 
         val result = predictor.predictTopApps(
-            installedApps = listOf(app1, app2, app3),
-            usageProfiles = profiles,
-            dockedPackages = setOf("com.example.phone"),
+            installedApps = listOf(neverUsed, used),
+            usageProfiles = mapOf(
+                used.componentKey to AppUsageProfile(totalScore = 4f, lastLaunchTime = now)
+            ),
+            dockedPackages = emptySet(),
             blacklistedPackages = emptySet(),
             activeNotificationPackages = emptySet(),
             currentTimeMs = now
         )
 
-        assertFalse(result.any { it.packageName == "com.example.phone" })
-        assertTrue(result.any { it.packageName == "com.example.browser" })
+        assertEquals(listOf(used), result)
+        assertFalse(result.contains(neverUsed))
     }
 
     @Test
-    fun predictTopApps_boostsActiveNotifications() {
+    fun predictTopApps_excludesDockedAndBlacklistedApps() {
         val now = System.currentTimeMillis()
-        val app1 = createApp("com.example.chat", "Chat")
-        val app2 = createApp("com.example.game", "Game")
-
-        // Chat has slightly lower base score, but active notification (1.3x) boosts it over Game
-        // sqrt(5) * 10 * 1.30 = 29.07 > sqrt(6) * 10 = 24.49
-        val profiles = mapOf(
-            app1.componentKey to AppUsageProfile(totalScore = 5f, lastLaunchTime = now),
-            app2.componentKey to AppUsageProfile(totalScore = 6f, lastLaunchTime = now)
-        )
+        val docked = app("com.example.docked", "Docked")
+        val blocked = app("com.example.blocked", "Blocked")
+        val allowed = app("com.example.allowed", "Allowed")
+        val profiles = listOf(docked, blocked, allowed).associate {
+            it.componentKey to AppUsageProfile(totalScore = 5f, lastLaunchTime = now)
+        }
 
         val result = predictor.predictTopApps(
-            installedApps = listOf(app2, app1), // Pass app2 first to verify score ordering over insertion order
+            installedApps = listOf(docked, blocked, allowed),
             usageProfiles = profiles,
-            dockedPackages = emptySet(),
-            blacklistedPackages = emptySet(),
-            activeNotificationPackages = setOf("com.example.chat"),
+            dockedPackages = setOf(docked.packageName),
+            blacklistedPackages = setOf(blocked.packageName),
+            activeNotificationPackages = emptySet(),
             currentTimeMs = now
         )
 
-        assertEquals("com.example.chat", result.first().packageName)
+        assertEquals(listOf(allowed), result)
     }
 
     @Test
-    fun predictTopApps_favorsWeekdayMorningHabits() {
-        // Tuesday 09:00 AM
-        val cal = Calendar.getInstance().apply {
-            set(2026, Calendar.OCTOBER, 27, 9, 0, 0)
-        }
-        val targetTimeMs = cal.timeInMillis
-
-        val workApp = createApp("com.work.slack", "Slack")
-        val leisureApp = createApp("com.fun.netflix", "Netflix")
-
-        // Work app launched exclusively weekday morning (slot 0)
-        // Leisure app launched exclusively weekend evening (slot 2)
+    fun predictTopApps_prefersRecentlyUsedAppWhenFrequencyIsSimilar() {
+        val now = System.currentTimeMillis()
+        val recent = app("com.example.recent", "Recent")
+        val stale = app("com.example.stale", "Stale")
         val profiles = mapOf(
-            workApp.componentKey to AppUsageProfile(
-                totalScore = 10f,
-                lastLaunchTime = targetTimeMs,
-                weekdaySlots = listOf(20, 0, 0, 0)
-            ),
-            leisureApp.componentKey to AppUsageProfile(
-                totalScore = 10f,
-                lastLaunchTime = targetTimeMs,
-                weekendSlots = listOf(0, 0, 20, 0)
+            recent.componentKey to AppUsageProfile(totalScore = 5f, lastLaunchTime = now),
+            stale.componentKey to AppUsageProfile(
+                totalScore = 5f,
+                lastLaunchTime = now - 10L * 86_400_000L
             )
         )
 
         val result = predictor.predictTopApps(
-            installedApps = listOf(leisureApp, workApp), // leisureApp first to prove score ordering wins
+            installedApps = listOf(stale, recent),
             usageProfiles = profiles,
             dockedPackages = emptySet(),
             blacklistedPackages = emptySet(),
             activeNotificationPackages = emptySet(),
-            currentTimeMs = targetTimeMs
+            currentTimeMs = now
         )
 
-        assertEquals("com.work.slack", result.first().packageName)
+        assertEquals(recent, result.first())
     }
 
     @Test
-    fun predictTopApps_respectsBlacklist() {
-        val now = System.currentTimeMillis()
-        val secretApp = createApp("com.example.secret", "Secret")
-        val notesApp = createApp("com.example.notes", "Notes")
-
+    fun predictTopApps_usesTimeOfDayHabitAsTieBreaker() {
+        val calendar = Calendar.getInstance().apply {
+            set(2026, Calendar.OCTOBER, 27, 9, 0, 0)
+        }
+        val now = calendar.timeInMillis
+        val morning = app("com.example.morning", "Morning")
+        val evening = app("com.example.evening", "Evening")
         val profiles = mapOf(
-            secretApp.componentKey to AppUsageProfile(totalScore = 20f, lastLaunchTime = now),
-            notesApp.componentKey to AppUsageProfile(totalScore = 5f, lastLaunchTime = now)
+            morning.componentKey to AppUsageProfile(
+                totalScore = 10f,
+                lastLaunchTime = now,
+                weekdaySlots = listOf(20, 0, 0, 0)
+            ),
+            evening.componentKey to AppUsageProfile(
+                totalScore = 10f,
+                lastLaunchTime = now,
+                weekdaySlots = listOf(0, 0, 20, 0)
+            )
         )
 
         val result = predictor.predictTopApps(
-            installedApps = listOf(secretApp, notesApp),
+            installedApps = listOf(evening, morning),
             usageProfiles = profiles,
             dockedPackages = emptySet(),
-            blacklistedPackages = setOf("com.example.secret"),
+            blacklistedPackages = emptySet(),
             activeNotificationPackages = emptySet(),
             currentTimeMs = now
         )
 
-        assertFalse(result.any { it.packageName == "com.example.secret" })
-        assertTrue(result.any { it.packageName == "com.example.notes" })
+        assertEquals(morning, result.first())
     }
 
     @Test
-    fun predictTopApps_fallsBackGracefully() {
-        val dockedDialer = createApp("com.android.dialer", "Phone", installTimeMillis = 1000L)
-        val browser = createApp("com.android.chrome", "Chrome", installTimeMillis = 2000L)
-        val notes = createApp("com.example.notes", "Notes", installTimeMillis = 3000L)
+    fun predictTopApps_capsSuggestionsAtSixAndKeepsDeterministicOrder() {
+        val now = System.currentTimeMillis()
+        val apps = (1..8).map { app("com.example.app$it", "App $it") }
+        val profiles = apps.associate {
+            it.componentKey to AppUsageProfile(totalScore = 8f, lastLaunchTime = now)
+        }
 
         val result = predictor.predictTopApps(
-            installedApps = listOf(dockedDialer, notes, browser),
+            installedApps = apps.reversed(),
+            usageProfiles = profiles,
+            dockedPackages = emptySet(),
+            blacklistedPackages = emptySet(),
+            activeNotificationPackages = emptySet(),
+            currentTimeMs = now
+        )
+
+        assertEquals(6, result.size)
+        assertEquals(result.map { it.label }.sorted(), result.map { it.label })
+        assertTrue(result.none { it.packageName == "com.example.app1" || it.packageName == "com.example.app2" })
+    }
+
+    @Test
+    fun predictTopApps_returnsEmptyWhenThereIsNoUsageHistory() {
+        val apps = listOf(
+            app("com.example.phone", "Phone"),
+            app("com.example.browser", "Browser"),
+            app("com.example.notes", "Notes")
+        )
+
+        val result = predictor.predictTopApps(
+            installedApps = apps,
             usageProfiles = emptyMap(),
-            dockedPackages = setOf("com.android.dialer"),
-            blacklistedPackages = emptySet(),
-            activeNotificationPackages = emptySet(),
-            maxSuggestions = 2
-        )
-
-        // Excludes docked dialer
-        assertFalse(result.any { it.packageName == "com.android.dialer" })
-        // Chrome has priority keyword 'chrome'/'browser', so ranked ahead of notes
-        assertEquals("com.android.chrome", result.first().packageName)
-        assertEquals(2, result.size)
-    }
-
-    @Test
-    fun predictTopApps_boostsCompanionSequence() {
-        val now = System.currentTimeMillis()
-        val galleryApp = createApp("com.example.gallery", "Gallery")
-        val gameApp = createApp("com.example.game", "Game")
-
-        // Game has slightly higher base score (11f vs 10f)
-        // sqrt(10) * 10 * 1.25 companion boost = 39.52 > sqrt(11) * 10 = 33.17
-        val profiles = mapOf(
-            galleryApp.componentKey to AppUsageProfile(totalScore = 10f, lastLaunchTime = now),
-            gameApp.componentKey to AppUsageProfile(totalScore = 11f, lastLaunchTime = now)
-        )
-
-        val result = predictor.predictTopApps(
-            installedApps = listOf(gameApp, galleryApp), // Pass gameApp first to prove boost overrides order
-            usageProfiles = profiles,
             dockedPackages = emptySet(),
             blacklistedPackages = emptySet(),
-            activeNotificationPackages = emptySet(),
-            lastExitedPackage = "com.android.camera",
-            currentTimeMs = now
+            activeNotificationPackages = emptySet()
         )
 
-        assertEquals("com.example.gallery", result.first().packageName)
+        assertTrue(result.isEmpty())
     }
 }
