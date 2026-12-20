@@ -413,6 +413,21 @@ fun generateMonochromeColorScheme(
     }
 }
 
+/**
+ * The single interpretation of the persisted appearance preference.
+ * Unknown or missing values safely follow the system appearance.
+ */
+@Immutable
+data class ThemeAppearance(val isDark: Boolean, val isAmoled: Boolean)
+
+fun resolveThemeAppearance(themeMode: String?, systemDarkTheme: Boolean): ThemeAppearance =
+    when (themeMode?.uppercase()) {
+        "LIGHT" -> ThemeAppearance(isDark = false, isAmoled = false)
+        "DARK" -> ThemeAppearance(isDark = true, isAmoled = false)
+        "AMOLED" -> ThemeAppearance(isDark = true, isAmoled = true)
+        else -> ThemeAppearance(isDark = systemDarkTheme, isAmoled = false)
+    }
+
 @Composable
 fun DrawerTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
@@ -424,13 +439,13 @@ fun DrawerTheme(
     content: @Composable () -> Unit
 ) {
     val systemDarkTheme = isSystemInDarkTheme()
-    val resolvedDarkTheme = when (themeMode?.uppercase()) {
-        "LIGHT" -> false
-        "DARK", "AMOLED" -> true
-        "SYSTEM" -> systemDarkTheme
-        else -> darkTheme
+    val appearance = if (themeMode == null) {
+        ThemeAppearance(isDark = darkTheme, isAmoled = isAmoled)
+    } else {
+        resolveThemeAppearance(themeMode, systemDarkTheme)
     }
-    val resolvedAmoled = themeMode?.equals("AMOLED", ignoreCase = true) ?: isAmoled
+    val resolvedDarkTheme = appearance.isDark
+    val resolvedAmoled = appearance.isAmoled
     val context = LocalContext.current
     var wallpaperColor by remember { mutableStateOf(if (dynamicColor) extractWallpaperPrimaryColor(context) else null) }
 
