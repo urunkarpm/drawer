@@ -476,7 +476,7 @@ fun DrawerTheme(
             val base = if (resolvedDarkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
             generateColorSchemeFromSeed(base.primary, resolvedDarkTheme, resolvedAmoled)
         }
-        darkTheme -> {
+        resolvedDarkTheme -> {
             generateColorSchemeFromSeed(Color(0xFF3B82F6), darkTheme = true, isAmoled = resolvedAmoled)
         }
         else -> {
