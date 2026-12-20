@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
 import com.urunkarpm.drawer.core.designsystem.theme.CinematicPalettes
+import com.urunkarpm.drawer.core.designsystem.theme.LocalDrawerThemeTokens
 import com.urunkarpm.drawer.core.designsystem.theme.toMonochrome
 
 @Composable
@@ -35,6 +36,7 @@ fun DockSurfaceBackground(
     val opacity = surfaceOpacity.coerceIn(0.10f, 1.0f)
     val strokeAlpha = surfaceStrokeOpacity.coerceIn(0.0f, 1.0f)
     val isMonochrome = LocalMonochromeIcons.current
+    val themeTokens = LocalDrawerThemeTokens.current
     val palette = CinematicPalettes.find(cinematicPaletteId)
     val isCinematic = palette.id != CinematicPalettes.ID_DEFAULT
 
@@ -42,8 +44,8 @@ fun DockSurfaceBackground(
     val rawRimEnd = if (isCinematic) palette.rimEnd else Color(0x806667AB)
     val rimStartColor = if (isMonochrome) rawRimStart.toMonochrome() else rawRimStart
     val rimEndColor = if (isMonochrome) rawRimEnd.toMonochrome() else rawRimEnd
-    val surfaceBaseColor = (if (isCinematic) palette.surfaceColor else MaterialTheme.colorScheme.surface).let { if (isMonochrome) it.toMonochrome() else it }
-    val surfaceContainerColor = (if (isCinematic) palette.surfaceColor else MaterialTheme.colorScheme.surfaceContainerHighest).let { if (isMonochrome) it.toMonochrome() else it }
+    val surfaceBaseColor = (if (isCinematic) palette.surfaceColor else themeTokens.glassSurface).let { if (isMonochrome) it.toMonochrome() else it }
+    val surfaceContainerColor = (if (isCinematic) palette.surfaceColor else themeTokens.dockSurface).let { if (isMonochrome) it.toMonochrome() else it }
 
     when {
         isDropTarget -> {
@@ -89,7 +91,7 @@ fun DockSurfaceBackground(
 
         backgroundStyle == "SOLID" -> {
             // 100% opaque, physical Material 3 shelf with elevation and crisp border
-            val solidColor = if (isCinematic) palette.surfaceColor else MaterialTheme.colorScheme.surfaceContainerHighest
+            val solidColor = if (isCinematic) palette.surfaceColor else themeTokens.dockSurface
             val solidBorder = if (isCinematic) {
                 BorderStroke(1.5.dp, palette.primaryAccent.copy(alpha = 0.60f))
             } else {
@@ -323,9 +325,9 @@ fun DrawerSurfaceBackground(
             val containerColor = if (isCinematic) {
                 palette.surfaceColor
             } else if (isExpanded) {
-                MaterialTheme.colorScheme.surfaceContainerHighest
+                themeTokens.glassSurface
             } else {
-                MaterialTheme.colorScheme.surfaceContainer
+                themeTokens.dockSurface
             }
             val effectiveAccent = if (isCinematic) palette.primaryAccent else accentColor
             val borderColor = if (isExpanded && effectiveAccent != null) {
