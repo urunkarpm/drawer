@@ -17,6 +17,8 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -27,6 +29,38 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import com.urunkarpm.drawer.core.designsystem.component.LocalMonochromeIcons
+
+
+/**
+ * Semantic surfaces shared by every launcher feature. Components should consume these
+ * roles instead of inventing their own light/dark colour decisions.
+ */
+@Immutable
+data class DrawerThemeTokens(
+    val drawerBackdrop: Color,
+    val dockSurface: Color,
+    val glassSurface: Color,
+    val glassBorder: Color,
+    val suggestionSurface: Color,
+    val selectedItemSurface: Color,
+    val subtleDivider: Color,
+    val isDark: Boolean,
+    val isAmoled: Boolean
+)
+
+val LocalDrawerThemeTokens = staticCompositionLocalOf {
+    DrawerThemeTokens(
+        drawerBackdrop = Color(0xFF141218),
+        dockSurface = Color(0xFF1E1B23),
+        glassSurface = Color(0xFF27242C),
+        glassBorder = Color(0xFF374151),
+        suggestionSurface = Color(0xFF18161D),
+        selectedItemSurface = Color(0xFF1E3A8A),
+        subtleDivider = Color(0xFF374151),
+        isDark = true,
+        isAmoled = false
+    )
+}
 
 private val DarkColorScheme = darkColorScheme(
     primary = Color(0xFF3B82F6),
@@ -379,6 +413,21 @@ fun generateMonochromeColorScheme(
     }
 }
 
+/**
+ * The single interpretation of the persisted appearance preference.
+ * Unknown or missing values safely follow the system appearance.
+ */
+@Immutable
+data class ThemeAppearance(val isDark: Boolean, val isAmoled: Boolean)
+
+fun resolveThemeAppearance(themeMode: String?, systemDarkTheme: Boolean): ThemeAppearance =
+    when (themeMode?.uppercase()) {
+        "LIGHT" -> ThemeAppearance(isDark = false, isAmoled = false)
+        "DARK" -> ThemeAppearance(isDark = true, isAmoled = false)
+        "AMOLED" -> ThemeAppearance(isDark = true, isAmoled = true)
+        else -> ThemeAppearance(isDark = systemDarkTheme, isAmoled = false)
+    }
+
 @Composable
 fun DrawerTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
@@ -386,8 +435,17 @@ fun DrawerTheme(
     dynamicColor: Boolean = true,
     accentColor: String = "DYNAMIC",
     monochromeMode: Boolean = LocalMonochromeIcons.current,
+    themeMode: String? = null,
     content: @Composable () -> Unit
 ) {
+    val systemDarkTheme = isSystemInDarkTheme()
+    val appearance = if (themeMode == null) {
+        ThemeAppearance(isDark = darkTheme, isAmoled = isAmoled)
+    } else {
+        resolveThemeAppearance(themeMode, systemDarkTheme)
+    }
+    val resolvedDarkTheme = appearance.isDark
+    val resolvedAmoled = appearance.isAmoled
     val context = LocalContext.current
     var wallpaperColor by remember { mutableStateOf(if (dynamicColor) extractWallpaperPrimaryColor(context) else null) }
 
@@ -421,28 +479,41 @@ fun DrawerTheme(
     // ponytail: monochromeMode overrides dynamic/custom accents with curated grayscale scheme; ceiling: global binary toggle; upgrade path: per-surface custom monochrome tint levels.
     val colorScheme = when {
         monochromeMode -> {
-            generateMonochromeColorScheme(darkTheme, isAmoled)
+            generateMonochromeColorScheme(resolvedDarkTheme, resolvedAmoled)
         }
         selectedCustomColor != null -> {
-            generateColorSchemeFromSeed(selectedCustomColor, darkTheme, isAmoled)
+            generateColorSchemeFromSeed(selectedCustomColor, resolvedDarkTheme, resolvedAmoled)
         }
         dynamicColor && wallpaperColor != null -> {
-            generateColorSchemeFromSeed(wallpaperColor!!, darkTheme, isAmoled)
+            generateColorSchemeFromSeed(wallpaperColor!!, resolvedDarkTheme, resolvedAmoled)
         }
         dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            val base = if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-            generateColorSchemeFromSeed(base.primary, darkTheme, isAmoled)
+            val base = if (resolvedDarkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+            generateColorSchemeFromSeed(base.primary, resolvedDarkTheme, resolvedAmoled)
         }
-        darkTheme -> {
-            generateColorSchemeFromSeed(Color(0xFF3B82F6), darkTheme = true, isAmoled = isAmoled)
+        resolvedDarkTheme -> {
+            generateColorSchemeFromSeed(Color(0xFF3B82F6), darkTheme = true, isAmoled = resolvedAmoled)
         }
         else -> {
             generateColorSchemeFromSeed(Color(0xFF2563EB), darkTheme = false, isAmoled = false)
         }
     }
 
+    val themeTokens = DrawerThemeTokens(
+        drawerBackdrop = colorScheme.background,
+        dockSurface = colorScheme.surfaceContainer,
+        glassSurface = colorScheme.surfaceContainerHigh.copy(alpha = if (resolvedDarkTheme) 0.78f else 0.84f),
+        glassBorder = colorScheme.outlineVariant.copy(alpha = if (resolvedDarkTheme) 0.72f else 0.55f),
+        suggestionSurface = colorScheme.surfaceContainerLow,
+        selectedItemSurface = colorScheme.primaryContainer,
+        subtleDivider = colorScheme.outlineVariant.copy(alpha = 0.65f),
+        isDark = resolvedDarkTheme,
+        isAmoled = resolvedAmoled
+    )
+
     CompositionLocalProvider(
-        LocalMonochromeIcons provides (monochromeMode || LocalMonochromeIcons.current)
+        LocalMonochromeIcons provides (monochromeMode || LocalMonochromeIcons.current),
+        LocalDrawerThemeTokens provides themeTokens
     ) {
         MaterialTheme(
             colorScheme = colorScheme,

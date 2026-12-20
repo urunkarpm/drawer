@@ -284,7 +284,8 @@ fun SettingsScreen(
         isAmoled = isSettingsAmoled,
         dynamicColor = uiState.dynamicColor,
         accentColor = uiState.accentColor,
-        monochromeMode = uiState.monochromeIcons
+        monochromeMode = uiState.monochromeIcons,
+        themeMode = uiState.themeMode
     ) {
         val density = LocalDensity.current
         val isHub = currentSection == null

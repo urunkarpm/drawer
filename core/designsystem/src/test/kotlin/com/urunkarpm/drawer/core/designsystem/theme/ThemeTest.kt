@@ -8,6 +8,15 @@ import org.junit.Test
 class ThemeTest {
 
     @Test
+    fun resolveThemeAppearance_resolvesExplicitModesAndSystemFallback() {
+        assertEquals(ThemeAppearance(isDark = false, isAmoled = false), resolveThemeAppearance("LIGHT", systemDarkTheme = true))
+        assertEquals(ThemeAppearance(isDark = true, isAmoled = false), resolveThemeAppearance("DARK", systemDarkTheme = false))
+        assertEquals(ThemeAppearance(isDark = true, isAmoled = true), resolveThemeAppearance("AMOLED", systemDarkTheme = false))
+        assertEquals(ThemeAppearance(isDark = true, isAmoled = false), resolveThemeAppearance("SYSTEM", systemDarkTheme = true))
+        assertEquals(ThemeAppearance(isDark = false, isAmoled = false), resolveThemeAppearance("unknown", systemDarkTheme = false))
+    }
+
+    @Test
     fun toMonochrome_pureWhiteAndBlack_remainWhiteAndBlack() {
         val white = Color.White.toMonochrome()
         assertEquals(1f, white.red, 0.001f)
