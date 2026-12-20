@@ -66,6 +66,7 @@ import com.urunkarpm.drawer.core.model.NotificationSwipeAction
 import com.urunkarpm.drawer.feature.settings.SettingsUiState
 import com.urunkarpm.drawer.feature.settings.SettingsViewModel
 import com.urunkarpm.drawer.feature.settings.component.SettingsDivider
+import com.urunkarpm.drawer.feature.settings.component.SettingsScreenIntro
 import com.urunkarpm.drawer.feature.settings.component.SettingsSegmentedRow
 import com.urunkarpm.drawer.feature.settings.component.SettingsSwitchRow
 import com.urunkarpm.drawer.feature.settings.component.settingGlowEffect
@@ -95,6 +96,11 @@ fun SystemSubScreen(
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        SettingsScreenIntro(
+            title = "Privacy & System",
+            description = "Manage privacy, backups, device behaviour, and app information.",
+            eyebrow = "CONTROL & PRIVACY"
+        )
         // Card 1: App Vault & Privacy
         Card(
             shape = RoundedCornerShape(20.dp),
