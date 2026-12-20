@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/urunkarpm/drawer/releases"><img src="https://img.shields.io/badge/Release-v2.10.15-blue.svg?style=for-the-badge&logo=android" alt="Latest Release" /></a>
+  <a href="https://github.com/urunkarpm/drawer/releases"><img src="https://img.shields.io/badge/Release-v2.10.22-blue.svg?style=for-the-badge&logo=android" alt="Latest Release" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache%202.0-green.svg?style=for-the-badge" alt="License" /></a>
   <img src="https://img.shields.io/badge/Platform-Android%208.0+-orange.svg?style=for-the-badge&logo=android" alt="Android 8.0+" />
   <img src="https://img.shields.io/badge/Built%20With-Jetpack%20Compose-4285F4.svg?style=for-the-badge&logo=jetpackcompose" alt="Jetpack Compose" />
@@ -68,8 +68,8 @@
       <p>On-device frecency ranking surfaces your most-used apps automatically. Type any character to filter, or drag along the screen edge to jump to any letter.</p>
     </td>
     <td width="50%" valign="top">
-      <h3>🔋 Live Power &amp; Speed Telemetry</h3>
-      <p>Tap the Glance Header pill to inspect real-time charging wattage (e.g. <code>45W Turbo</code>), voltage, battery temperature, and run an integrated CDN speed test.</p>
+      <h3>📊 Live Hardware Analytics</h3>
+      <p>Tap the Glance Header status pill to inspect Storage, RAM, Data, and Battery rings with charging wattage, CPU clock speed &amp; thermal gauges, daily steps, and live network activity.</p>
     </td>
   </tr>
   <tr>
@@ -148,14 +148,15 @@ The home screen consists of five primary components:
 
 ### 3. Collapsible Widget Stacks
 * **Cover Flow Stacking:** Swipe through interactive widgets with hardware-accelerated depth effects.
+* **Work-Profile &amp; Provider Filtering:** Supports Android work-profile widgets and filters out non-hostable system-only providers.
 * **Collapsible Storage:** Place widgets inside drawers that expand on demand and collapse after use.
 * **Adjustable Dimensions:** Adjust widget heights and spans to match your layout requirements.
-* **Lifecycle Protection:** Custom host hooks prevent widget freezing and background memory leaks.
+* **Lifecycle Protection:** Dedicated card headers, tap-to-retry recovery, and custom host hooks prevent widget freezing and background memory leaks.
 
 ### 4. Distraction Control and Notifications
 * **Notification Hub:** Swipe up to inspect notifications grouped by application.
 * **Quick Mute:** Mute notifications from noisy applications for one hour, 24 hours, or indefinitely.
-* **Privacy Masking:** Masks message previews on the home screen to protect personal communications.
+* **Privacy Masking &amp; Blur:** Masks message previews on the home screen and supports full-page frosted privacy blur.
 * **Monochrome Mode:** Apply a unified black-and-white theme to reduce visual stimulation.
 
 ### 5. Private Application Vault
@@ -164,9 +165,10 @@ The home screen consists of five primary components:
 * **Private Notifications:** Notifications from vaulted applications appear only inside the unlocked vault drawer; the notification drawer caret gently glows as a discreet cue when private alerts arrive.
 * **Gesture Trigger:** Swipe the rightmost dock application to the right to open the vault prompt.
 
-### 6. Hardware Telemetry and Diagnostics
-* **Live Power Metrics:** Tap the status pill to inspect real-time charging wattage, voltage, current, and battery temperature.
-* **Network Speed Test:** Run download speed tests using Google Edge CDN and Cloudflare from the status panel.
+### 6. Hardware Analytics and Diagnostics
+* **Capacity &amp; Power Rings:** Tap the DuoStatus pill to inspect Storage, RAM, total Data transferred since boot, and Battery percentage with live charging wattage.
+* **Processor &amp; Thermal Gauges:** Semicircular gauges display real-time CPU clock speed and device temperature (`Cool`, `Normal`, `Warm`, `Hot`).
+* **Activity &amp; Network Graph:** Track daily steps (with `ACTIVITY_RECOGNITION` support) and a live dual-series network download/upload activity graph.
 * **Screen Curve Matching:** Detect physical display corner radii automatically on Android 12 and higher.
 
 ### 7. Offline Task Management
@@ -202,8 +204,8 @@ The home screen consists of five primary components:
 | **Design Focus** | Content feeds and store links | Cosmetic tweaking | Intentional task focus |
 | **Organization** | Multi-page icon grids | Multi-page icon grids | Accordion category drawers |
 | **App Suggestions** | Sponsored advertisements | Recent application list | On-device frecency algorithm |
-| **Power Telemetry** | Battery percentage only | Requires extra apps | Real-time wattage, voltage, and current |
-| **Network Diagnostic** | None | None | Integrated network speed test |
+| **Power Telemetry** | Battery percentage only | Requires extra apps | Battery SOC rings &amp; live charging wattage |
+| **Hardware &amp; Network** | None | None | CPU clock, temperature, daily steps &amp; live network graph |
 | **Notification Control** | Notification dots | Basic dot settings | Quick mute and preview masking |
 | **Widget Placement** | Consumes full screen pages | Static placement | Collapsible 3D widget drawers |
 | **Data Privacy** | Cloud tracking and profiling | Analytics and crash reports | 100% offline with zero telemetry |
@@ -258,7 +260,7 @@ Customize the launcher appearance in Settings:
 * **Material You Theming:** Automatically adapts accent colors based on the current wallpaper.
 * **Icon Packs:** Supports icon packs from Google Play and individual per-app icon overrides.
 * **Adaptive Shapes:** Select squircle, circle, teardrop, or rounded square shapes for app icons.
-* **Backup and Restore:** Export your layout settings to a backup file and restore configuration in seconds.
+* **Backup, Restore &amp; Settings Search:** Search across all settings hubs instantly, and export/restore your layout atomically.
 
 ---
 
@@ -276,7 +278,7 @@ Drawer follows Google's Modern Android Development (MAD) architecture guidelines
 │   ├── datastore/        # Jetpack Preferences DataStore for user preferences
 │   └── data/             # Repositories reconciling DB, installed apps, and frecency
 └── feature/
-    ├── home/             # Main screen orchestrator, DuoStatusIcon, speed test, and tour
+    ├── home/             # Main screen orchestrator, DuoStatusIcon, Hardware Analytics, and tour
     ├── groups/           # App drawer accordion management and categorized grouping
     ├── dock/             # Dock bar and fast action bar
     ├── notifications/    # Notification listener, quick-mute, and privacy masking
