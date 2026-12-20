@@ -31,6 +31,7 @@ import com.urunkarpm.drawer.core.data.util.DevicePostureUtils
 import com.urunkarpm.drawer.feature.settings.SettingsUiState
 import com.urunkarpm.drawer.feature.settings.SettingsViewModel
 import com.urunkarpm.drawer.feature.settings.component.SettingsDivider
+import com.urunkarpm.drawer.feature.settings.component.SettingsScreenIntro
 import com.urunkarpm.drawer.feature.settings.component.SettingsSegmentedRow
 import com.urunkarpm.drawer.feature.settings.component.SettingsSliderRow
 import com.urunkarpm.drawer.feature.settings.component.SettingsSwitchRow
@@ -60,6 +61,11 @@ fun DrawersSubScreen(
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        SettingsScreenIntro(
+            title = "App Drawer",
+            description = "Control how your categories, app grid, and navigation behave.",
+            eyebrow = "YOUR APPS"
+        )
         Card(
             shape = RoundedCornerShape(20.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
@@ -71,9 +77,9 @@ fun DrawersSubScreen(
             Column(modifier = Modifier.padding(16.dp)) {
                 Text(
                     text = "Category Drawers",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(modifier = Modifier.height(10.dp))
 
@@ -233,9 +239,9 @@ fun DrawersSubScreen(
             Column(modifier = Modifier.padding(16.dp)) {
                 Text(
                     text = "All Apps Drawer",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(modifier = Modifier.height(10.dp))
 
@@ -374,6 +380,11 @@ fun WorkspaceSubScreen(
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        SettingsScreenIntro(
+            title = "Home Screen",
+            description = "Tune your dock, glance area, and everyday home screen layout.",
+            eyebrow = "YOUR WORKSPACE"
+        )
         // Card 1: Dock Bar
         Card(
             shape = RoundedCornerShape(20.dp),
@@ -382,9 +393,9 @@ fun WorkspaceSubScreen(
             Column(modifier = Modifier.padding(16.dp)) {
                 Text(
                     text = "Dock Bar",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(modifier = Modifier.height(10.dp))
 
@@ -448,9 +459,9 @@ fun WorkspaceSubScreen(
             Column(modifier = Modifier.padding(16.dp)) {
                 Text(
                     text = "Glance Header",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(modifier = Modifier.height(10.dp))
 
@@ -590,9 +601,9 @@ fun WorkspaceSubScreen(
             Column(modifier = Modifier.padding(16.dp)) {
                 Text(
                     text = "Screen & Feed Layout",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(modifier = Modifier.height(10.dp))
 

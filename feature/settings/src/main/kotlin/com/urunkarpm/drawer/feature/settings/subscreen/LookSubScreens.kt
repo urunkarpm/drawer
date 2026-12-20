@@ -58,6 +58,7 @@ import com.urunkarpm.drawer.core.designsystem.theme.rememberDeviceScreenCurve
 import com.urunkarpm.drawer.feature.settings.SettingsUiState
 import com.urunkarpm.drawer.feature.settings.SettingsViewModel
 import com.urunkarpm.drawer.feature.settings.component.SettingsDivider
+import com.urunkarpm.drawer.feature.settings.component.SettingsScreenIntro
 import com.urunkarpm.drawer.feature.settings.component.SettingsSegmentedRow
 import com.urunkarpm.drawer.feature.settings.component.SettingsSliderRow
 import com.urunkarpm.drawer.feature.settings.component.SettingsSwitchRow
@@ -78,6 +79,11 @@ fun AppearanceSubScreen(
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        SettingsScreenIntro(
+            title = "Appearance",
+            description = "Set the mood, colors, icons, and typography of Drawer.",
+            eyebrow = "PERSONALIZE"
+        )
         // Card 1: Theme & Colors
         Card(
             shape = RoundedCornerShape(20.dp),
@@ -86,9 +92,9 @@ fun AppearanceSubScreen(
             Column(modifier = Modifier.padding(16.dp)) {
                 Text(
                     text = "Theme & Colors",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(modifier = Modifier.height(10.dp))
 
@@ -230,9 +236,9 @@ fun AppearanceSubScreen(
             Column(modifier = Modifier.padding(16.dp)) {
                 Text(
                     text = "Icons & Typography",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(modifier = Modifier.height(10.dp))
 
@@ -394,9 +400,9 @@ fun AppearanceSubScreen(
             Column(modifier = Modifier.padding(16.dp)) {
                 Text(
                     text = "Glass & Surfaces",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(modifier = Modifier.height(10.dp))
 
@@ -582,9 +588,9 @@ fun AppearanceSubScreen(
             Column(modifier = Modifier.padding(16.dp)) {
                 Text(
                     text = "Wallpaper & Effects",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(modifier = Modifier.height(10.dp))
 
