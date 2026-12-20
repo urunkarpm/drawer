@@ -819,67 +819,86 @@ private fun MainSettingsHub(
             Spacer(modifier = Modifier.height(24.dp))
             return@Column
         }
-        // Section: Features & Guides
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            SettingsSectionHeader(title = "Guides")
+        // A calmer, task-oriented settings landing page.
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                text = "Make it yours",
+                style = MaterialTheme.typography.headlineSmall,
+                fontFamily = GoogleSansFontFamily,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = "Everything you need to shape your launcher.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SettingsSectionHeader(title = "Personalize")
             Card(
-                shape = RoundedCornerShape(22.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+                shape = RoundedCornerShape(24.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                )
+            ) {
+                Column {
+                    SettingsNavTileRow(
+                        title = "Appearance",
+                        subtitle = "${themeLabel} theme · ${if (uiState.dynamicColor) "Dynamic color" else "Accent color"}",
+                        icon = Icons.Default.Palette,
+                        onClick = { onSelectSection(SettingsSection.APPEARANCE) }
+                    )
+                    SettingsDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                    SettingsNavTileRow(
+                        title = "App Drawer",
+                        subtitle = "Categories, folders and app layout",
+                        icon = Icons.Default.ViewCarousel,
+                        onClick = { onSelectSection(SettingsSection.DRAWERS) }
+                    )
+                    SettingsDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                    SettingsNavTileRow(
+                        title = "Home Screen",
+                        subtitle = "Dock, widgets, clock and glance",
+                        icon = Icons.Default.Phone,
+                        onClick = { onSelectSection(SettingsSection.WORKSPACE) }
+                    )
+                }
+            }
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SettingsSectionHeader(title = "More")
+            Card(
+                shape = RoundedCornerShape(24.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                )
             ) {
                 SettingsNavTileRow(
-                    title = SettingsSection.FEATURES.title,
-                    subtitle = "App vault, tasks, notification muting, power metrics & shortcuts",
+                    title = "Privacy & System",
+                    subtitle = "App Vault, notifications, backup and updates",
+                    icon = Icons.Default.Security,
+                    onClick = { onSelectSection(SettingsSection.SYSTEM) }
+                )
+                SettingsDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                SettingsNavTileRow(
+                    title = "Features & Guides",
+                    subtitle = "Explore tools and learn what Drawer can do",
                     icon = Icons.Default.Explore,
                     onClick = { onSelectSection(SettingsSection.FEATURES) }
                 )
             }
         }
 
-        // Section: Core Settings (The Big 4 Hubs)
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            SettingsSectionHeader(title = "Settings")
-            Card(
-                shape = RoundedCornerShape(22.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
-            ) {
-                Column {
-                    SettingsNavTileRow(
-                        title = SettingsSection.APPEARANCE.title,
-                        subtitle = "$themeLabel Theme • ${if (uiState.dynamicColor) "Material You" else "Custom Accent"} • ${uiState.surfaceThemeStyle.replace('_', ' ').lowercase().replaceFirstChar { it.uppercase() }}",
-                        icon = Icons.Default.Palette,
-                        onClick = { onSelectSection(SettingsSection.APPEARANCE) }
-                    )
+        Text(
+            text = "Drawer  ·  v${installedVersion}",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 4.dp, bottom = 12.dp)
+        )
 
-                    SettingsDivider(modifier = Modifier.padding(horizontal = 12.dp))
-
-                    SettingsNavTileRow(
-                        title = SettingsSection.DRAWERS.title,
-                        subtitle = "${uiState.appDrawerColumns} cols • ${if (uiState.twoDrawersSideBySide) "Dual column" else "Single column"} • ${uiState.categoryAutoCollapseSeconds}s auto-collapse",
-                        icon = Icons.Default.ViewCarousel,
-                        onClick = { onSelectSection(SettingsSection.DRAWERS) }
-                    )
-
-                    SettingsDivider(modifier = Modifier.padding(horizontal = 12.dp))
-
-                    SettingsNavTileRow(
-                        title = SettingsSection.WORKSPACE.title,
-                        subtitle = "${uiState.dockIconSize.toInt()}dp dock • ${if (uiState.showWeather) "Weather on" else "Weather off"} • ${if (uiState.is24Hour) "24h" else "12h"}",
-                        icon = Icons.Default.Phone,
-                        onClick = { onSelectSection(SettingsSection.WORKSPACE) }
-                    )
-
-                    SettingsDivider(modifier = Modifier.padding(horizontal = 12.dp))
-
-                    SettingsNavTileRow(
-                        title = SettingsSection.SYSTEM.title,
-                        subtitle = "${if (uiState.appVaultEnabled) "App Vault on" else "App Vault off"} • Backup & Restore • v$installedVersion",
-                        icon = Icons.Default.Security,
-                        onClick = { onSelectSection(SettingsSection.SYSTEM) }
-                    )
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(24.dp))
-    }
 }
