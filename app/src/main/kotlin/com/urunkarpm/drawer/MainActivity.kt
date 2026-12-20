@@ -26,6 +26,7 @@ import com.urunkarpm.drawer.core.designsystem.component.LocalMonochromeIcons
 import com.urunkarpm.drawer.core.designsystem.haptics.LocalCrispHaptics
 import com.urunkarpm.drawer.core.designsystem.haptics.rememberCrispHaptics
 import com.urunkarpm.drawer.core.designsystem.theme.DrawerTheme
+import com.urunkarpm.drawer.core.designsystem.theme.resolveThemeAppearance
 import com.urunkarpm.drawer.core.common.widget.DrawerWidgetHostManager
 import com.urunkarpm.drawer.feature.home.HomeScreen
 import com.urunkarpm.drawer.service.DrawerAccessibilityService
@@ -93,11 +94,7 @@ class MainActivity : ComponentActivity() {
             val crispHaptics = rememberCrispHaptics(enabled = hapticFeedbackEnabled)
 
             val systemDarkTheme = androidx.compose.foundation.isSystemInDarkTheme()
-            val isDarkAppearance = when (themeMode.uppercase()) {
-                "LIGHT" -> false
-                "DARK", "AMOLED" -> true
-                else -> systemDarkTheme
-            }
+            val isDarkAppearance = resolveThemeAppearance(themeMode, systemDarkTheme).isDark
 
             androidx.compose.runtime.LaunchedEffect(isDarkAppearance) {
                 val insetsController = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
