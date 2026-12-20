@@ -255,6 +255,7 @@ fun DrawerSurfaceBackground(
     val opacity = surfaceOpacity.coerceIn(0.10f, 1.0f)
     val strokeAlpha = surfaceStrokeOpacity.coerceIn(0.0f, 1.0f)
     val isMonochrome = LocalMonochromeIcons.current
+    val themeTokens = LocalDrawerThemeTokens.current
     val palette = CinematicPalettes.find(cinematicPaletteId)
     val isCinematic = palette.id != CinematicPalettes.ID_DEFAULT
 
@@ -262,8 +263,8 @@ fun DrawerSurfaceBackground(
     val rawRimEnd = if (isCinematic) palette.rimEnd else Color(0x806667AB)
     val rimStartColor = if (isMonochrome) rawRimStart.toMonochrome() else rawRimStart
     val rimEndColor = if (isMonochrome) rawRimEnd.toMonochrome() else rawRimEnd
-    val surfaceBaseColor = (if (isCinematic) palette.surfaceColor else MaterialTheme.colorScheme.surface).let { if (isMonochrome) it.toMonochrome() else it }
-    val surfaceContainerColor = (if (isCinematic) palette.surfaceColor else MaterialTheme.colorScheme.surfaceContainerHighest).let { if (isMonochrome) it.toMonochrome() else it }
+    val surfaceBaseColor = (if (isCinematic) palette.surfaceColor else themeTokens.glassSurface).let { if (isMonochrome) it.toMonochrome() else it }
+    val surfaceContainerColor = (if (isCinematic) palette.surfaceColor else themeTokens.dockSurface).let { if (isMonochrome) it.toMonochrome() else it }
 
     when {
         isDropTarget -> {
