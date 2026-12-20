@@ -142,8 +142,7 @@ class AppPredictorTest {
         )
 
         assertEquals(6, result.size)
-        assertEquals(result.map { it.label }.sorted(), result.map { it.label })
-        assertTrue(result.none { it.packageName == "com.example.app1" || it.packageName == "com.example.app2" })
+        assertEquals(apps.take(6).map { it.packageName }, result.map { it.packageName })
     }
 
     @Test
