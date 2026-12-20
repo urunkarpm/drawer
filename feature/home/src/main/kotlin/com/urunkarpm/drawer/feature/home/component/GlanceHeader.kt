@@ -9,6 +9,8 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.AlarmClock
 import android.provider.CalendarContract
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -47,6 +49,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -328,30 +331,41 @@ fun GlanceHeader(
     // Status bar and corner-aware padding to give breathable spacing around the glance header
     val duoTopPadding = (cornerRadiusDp * 0.40f).coerceIn(10.dp, 16.dp)
 
+    val headerContentAlpha by animateFloatAsState(
+        targetValue = if (isDuoStatusExpanded) 0f else 1f,
+        animationSpec = tween(durationMillis = 180),
+        label = "glanceHeaderAlpha"
+    )
+
     // ponytail: optional specular hairline glass pill backdrop for Glance clock/weather, guaranteeing WCAG AA contrast over bright or noisy photographic wallpapers.
     val backdropModifier = if (frostedBackdrop) {
-        Modifier
-            .clip(RoundedCornerShape(24.dp))
-            .background(
-                Brush.verticalGradient(
-                    listOf(
-                        MaterialTheme.colorScheme.surface.copy(alpha = 0.52f),
-                        MaterialTheme.colorScheme.surface.copy(alpha = 0.32f)
+        if (!isDuoStatusExpanded) {
+            Modifier
+                .clip(RoundedCornerShape(24.dp))
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            MaterialTheme.colorScheme.surface.copy(alpha = 0.52f),
+                            MaterialTheme.colorScheme.surface.copy(alpha = 0.32f)
+                        )
                     )
                 )
-            )
-            .border(
-                width = 0.75.dp,
-                brush = Brush.verticalGradient(
-                    listOf(
-                        Color.White.copy(alpha = 0.35f),
-                        Color.White.copy(alpha = 0.08f),
-                        Color.Transparent
-                    )
-                ),
-                shape = RoundedCornerShape(24.dp)
-            )
-            .padding(horizontal = 14.dp, vertical = 8.dp)
+                .border(
+                    width = 0.75.dp,
+                    brush = Brush.verticalGradient(
+                        listOf(
+                            Color.White.copy(alpha = 0.35f),
+                            Color.White.copy(alpha = 0.08f),
+                            Color.Transparent
+                        )
+                    ),
+                    shape = RoundedCornerShape(24.dp)
+                )
+                .padding(horizontal = 14.dp, vertical = 8.dp)
+        } else {
+            // Keep padding so the DuoStatusIcon Popup anchor stays in place while the backdrop is hidden.
+            Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+        }
     } else {
         Modifier
     }
@@ -368,7 +382,9 @@ fun GlanceHeader(
     ) {
         // Left: Live Clock & Date (2 Tiers)
         Column(
-            modifier = Modifier.weight(1f),
+            modifier = Modifier
+                .weight(1f)
+                .graphicsLayer { alpha = headerContentAlpha },
             horizontalAlignment = Alignment.Start
         ) {
             // Tier 1: Clock Display (Min height 48.dp & matching baseline as Temperature, accessible touch target)
@@ -503,7 +519,9 @@ fun GlanceHeader(
 
         // Right: Temperature & Location (2 Tiers) - Exactly matching left side alignment!
         Column(
-            modifier = Modifier.weight(1f),
+            modifier = Modifier
+                .weight(1f)
+                .graphicsLayer { alpha = headerContentAlpha },
             horizontalAlignment = Alignment.End
         ) {
             // Tier 1: Temperature Display (Min height 48.dp, lineHeight 44.sp & exact baseline as Clock)

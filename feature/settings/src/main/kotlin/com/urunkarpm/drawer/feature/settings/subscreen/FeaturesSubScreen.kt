@@ -139,17 +139,16 @@ private val FEATURE_CARDS = listOf(
     ),
     FeatureCardData(
         id = "DUO_STATUS",
-        title = "DuoStatus & Speed Tools",
+        title = "DuoStatus & Hardware Analytics",
         shortChipTitle = "DuoStatus",
         badge = "Live Telemetry",
         icon = Icons.Default.Bolt,
-        description = "The DuoStatus widget displays live hardware metrics and network tools directly on your home screen.",
+        description = "The DuoStatus widget displays live hardware metrics and network activity directly on your home screen.",
         howToOpen = "Tap the status pill between clock and weather in the glance header.",
         capabilities = listOf(
-            "Power Telemetry: Inspect real-time charging power in watts, voltage, current in mA, and battery temperature.",
-            "Protocol Detection: Detects fast charging protocols such as USB-PD, Warp, Dart, and Turbo.",
-            "Built-in Speed Test: Run download speed tests powered directly by Cloudflare and Google Edge CDN.",
-            "Network Status: View active Wi-Fi name, signal strength, and link speed."
+            "Capacity & Power: Inspect Storage, RAM, Data usage in GB, and Battery percentage with charging wattage.",
+            "Processor & Thermal: Monitor real-time CPU clock speed and device temperature.",
+            "Activity & Network: Track daily steps and live network download/upload activity."
         ),
         targetSection = SettingsSection.WORKSPACE,
         targetKey = "DUO_STATUS",

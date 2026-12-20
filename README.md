@@ -18,6 +18,12 @@
 </p>
 
 <p align="center">
+  <a href="https://rookieenough.github.io/Orion-Data/app/?id=drawer">
+    <img src="https://raw.githubusercontent.com/RookieEnough/Orion-Store/main/assets/orion-badge.png" height="54" alt="Get it on Orion Store" />
+  </a>
+</p>
+
+<p align="center">
   <a href="#screenshots">Screenshots</a> •
   <a href="#installation-and-setup">Install</a> •
   <a href="#key-capabilities">Capabilities</a> •

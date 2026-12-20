@@ -20,58 +20,36 @@ import android.telephony.SubscriptionManager
 import android.telephony.TelephonyCallback
 import android.telephony.TelephonyDisplayInfo
 import android.telephony.TelephonyManager
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.TransformOrigin
 import com.urunkarpm.drawer.core.designsystem.haptics.LocalCrispHaptics
 import androidx.compose.ui.unit.lerp
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.BatteryChargingFull
-import androidx.compose.material.icons.filled.BatteryFull
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.NetworkCell
-import androidx.compose.material.icons.filled.Speed
-import androidx.compose.material.icons.filled.Wifi
-import androidx.compose.material.icons.filled.WifiOff
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
@@ -98,25 +76,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.luminance
 import com.urunkarpm.drawer.core.designsystem.component.DrawerSurfaceBackground
 import com.urunkarpm.drawer.core.designsystem.theme.CinematicPalettes
-import com.urunkarpm.drawer.core.designsystem.theme.LocalHeaderFontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import android.os.SystemClock
 import java.io.File
-import androidx.compose.ui.text.style.TextOverflow
+import java.util.Locale
 import com.urunkarpm.drawer.core.designsystem.component.LocalMonochromeIcons
 import com.urunkarpm.drawer.core.designsystem.theme.toMonochrome
-import androidx.compose.runtime.rememberCoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import java.net.HttpURLConnection
-import java.net.URL
-import java.util.Locale
-import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.roundToInt
 
 /**
@@ -463,140 +427,6 @@ private fun resolveOemChargingBrand(
     }
 }
 
-// ponytail: Dual-stream warm-up filtered throughput engine using Google Global Edge CDN (153MB) with Cloudflare (25MB) fallback; ceiling: 2-stream 2.4s HTTP GET window instead of multi-gigabit socket daemon; upgrade path: NDT7 or Ookla speedtest-cli daemon.
-private suspend fun executeQuickSpeedTest(
-    context: Context? = null,
-    onProgress: ((String) -> Unit)? = null
-): String = withContext(Dispatchers.IO) {
-    val primaryUrl = "https://dl.google.com/android/repository/commandlinetools-win-11076708_latest.zip"
-    val fallbackUrl = "https://speed.cloudflare.com/__down?bytes=25000000"
-    val userAgent = "Mozilla/5.0 (Linux; Android 14; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36"
-
-    suspend fun runDualStream(targetUrl: String): Double? {
-        val sharedMeasuredBytes = AtomicLong(0L)
-        var sharedMeasureStartTime = 0L
-        val lock = Any()
-        var lastProgressEmitTime = 0L
-
-        suspend fun streamWorker(): Boolean {
-            var connection: HttpURLConnection? = null
-            return try {
-                val url = URL(targetUrl)
-                connection = (url.openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 3000
-                    readTimeout = 3500
-                    setRequestProperty("User-Agent", userAgent)
-                    setRequestProperty("Accept-Encoding", "identity")
-                    setRequestProperty("Cache-Control", "no-cache, no-store, must-revalidate")
-                    setRequestProperty("Pragma", "no-cache")
-                    useCaches = false
-                    defaultUseCaches = false
-                }
-                connection.connect()
-                if (connection.responseCode !in 200..299) return false
-
-                var firstByteTime = 0L
-                var warmupDone = false
-                val buffer = ByteArray(65536)
-
-                connection.inputStream.use { input ->
-                    while (true) {
-                        val read = input.read(buffer)
-                        if (read == -1) break
-                        val now = SystemClock.elapsedRealtime()
-                        if (firstByteTime == 0L) firstByteTime = now
-
-                        val elapsedTotal = now - firstByteTime
-                        if (!warmupDone) {
-                            if (elapsedTotal >= 400L) { // 400ms TCP slow-start warmup discard
-                                warmupDone = true
-                                synchronized(lock) {
-                                    if (sharedMeasureStartTime == 0L) {
-                                        sharedMeasureStartTime = now
-                                    }
-                                }
-                            }
-                        } else {
-                            val currentTotal = sharedMeasuredBytes.addAndGet(read.toLong())
-                            val dt = now - sharedMeasureStartTime
-                            if (dt > 250L && now - lastProgressEmitTime > 200L && onProgress != null) {
-                                lastProgressEmitTime = now
-                                val liveBps = (currentTotal * 8.0) / (dt / 1000.0)
-                                val liveMbps = liveBps / 1_000_000.0
-                                val progressText = if (liveMbps >= 100.0) {
-                                    String.format(Locale.US, "%.0f Mbps", liveMbps)
-                                } else if (liveMbps >= 1.0) {
-                                    String.format(Locale.US, "%.1f Mbps", liveMbps)
-                                } else {
-                                    String.format(Locale.US, "%.0f Kbps", (liveMbps * 1000.0).coerceAtLeast(1.0))
-                                }
-                                withContext(Dispatchers.Main) {
-                                    onProgress(progressText)
-                                }
-                            }
-                            if (elapsedTotal >= 2400L) break
-                        }
-                    }
-                }
-                true
-            } catch (_: Exception) {
-                false
-            } finally {
-                connection?.disconnect()
-            }
-        }
-
-        coroutineScope {
-            val s1 = async { streamWorker() }
-            val s2 = async { streamWorker() }
-            s1.await() || s2.await()
-        }
-
-        val totalBytes = sharedMeasuredBytes.get()
-        val now = SystemClock.elapsedRealtime()
-        return@runDualStream if (sharedMeasureStartTime > 0L && totalBytes > 0L) {
-            val durationSec = (now - sharedMeasureStartTime).coerceAtLeast(200L) / 1000.0
-            (totalBytes * 8.0) / (durationSec * 1_000_000.0)
-        } else {
-            null
-        }
-    }
-
-    // Try primary (Google Global Edge CDN)
-    var mbpsResult = runDualStream(primaryUrl)
-
-    // Fallback to Cloudflare if primary failed (e.g. region where Google is blocked)
-    if (mbpsResult == null || mbpsResult <= 0.01) {
-        mbpsResult = runDualStream(fallbackUrl)
-    }
-
-    if (mbpsResult != null && mbpsResult > 0.01) {
-        return@withContext when {
-            mbpsResult >= 100.0 -> String.format(Locale.US, "%.0f Mbps", mbpsResult)
-            mbpsResult >= 1.0 -> String.format(Locale.US, "%.1f Mbps", mbpsResult)
-            else -> String.format(Locale.US, "%.0f Kbps", (mbpsResult * 1000.0).coerceAtLeast(1.0))
-        }
-    }
-
-    // Native Platform Link Speed Fallback if completely offline / blocked
-    if (context != null) {
-        runCatching {
-            val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
-            val caps = cm?.getNetworkCapabilities(cm.activeNetwork)
-            if (caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true) {
-                val wm = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
-                val linkSpeed = wm?.connectionInfo?.linkSpeed ?: -1
-                if (linkSpeed > 0) return@withContext "$linkSpeed Mbps"
-            } else if (caps?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true) {
-                val kbps = caps.linkDownstreamBandwidthKbps
-                if (kbps > 1000) return@withContext "${kbps / 1000} Mbps"
-            }
-        }
-    }
-
-    "Unavailable"
-}
-
 // ponytail: Cellular network generation decoder resolving 5G NSA/SA, 5G+ (mmWave/Advanced), 4G+ (LTE CA), 4G, 3G, and 2G; ceiling: rootless TelephonyDisplayInfo branding; upgrade path: 3GPP ARFCN / band aggregation telemetry.
 internal fun resolveNetworkTypeLabel(networkType: Int, overrideType: Int): String? {
     when (overrideType) {
@@ -718,6 +548,7 @@ fun DuoStatusIcon(
     val context = LocalContext.current
     val crispHaptics = LocalCrispHaptics.current
     val status = rememberDuoSystemStatus(context)
+    val reduceMotion = remember(context) { isReducedMotionEnabled(context) }
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
 
@@ -727,15 +558,15 @@ fun DuoStatusIcon(
     // Animated battery progress sweep angle & linear bar
     val animatedProgress by animateFloatAsState(
         targetValue = (status.batteryPercent.coerceIn(0, 100) / 100f),
-        animationSpec = spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow),
+        animationSpec = if (reduceMotion) snap() else spring(dampingRatio = 0.90f, stiffness = Spring.StiffnessMediumLow),
         label = "duoBatteryProgress"
     )
 
     // Fluid spring physics for tactile morphing expansion
     val expandProgress by animateFloatAsState(
         targetValue = if (isExpanded) 1f else 0f,
-        animationSpec = spring(
-            dampingRatio = 0.76f,
+        animationSpec = if (reduceMotion) snap() else spring(
+            dampingRatio = 0.88f,
             stiffness = Spring.StiffnessMediumLow
         ),
         label = "duoExpandProgress"
@@ -743,9 +574,9 @@ fun DuoStatusIcon(
 
     // Press scale micro-interaction
     val pressScale by animateFloatAsState(
-        targetValue = if (isPressed) 0.93f else 1f,
-        animationSpec = spring(
-            dampingRatio = 0.65f,
+        targetValue = if (isPressed && !reduceMotion) 0.94f else 1f,
+        animationSpec = if (reduceMotion) snap() else spring(
+            dampingRatio = 0.85f,
             stiffness = Spring.StiffnessMedium
         ),
         label = "duoPressScale"
@@ -764,103 +595,6 @@ fun DuoStatusIcon(
         label = "glowPulseAlpha"
     )
 
-    val scope = rememberCoroutineScope()
-    // ponytail: SharedPreferences used directly for instantaneous last recorded speed without DataStore flow overhead; ceiling: main-thread disk read on initial load; upgrade path: DataStore Preferences flow.
-    val prefs = remember(context) { context.getSharedPreferences("duo_status_prefs", Context.MODE_PRIVATE) }
-    var lastRecordedSpeed by remember { mutableStateOf(prefs.getString("last_speed", null)) }
-    var isSpeedTesting by remember { mutableStateOf(false) }
-    var liveTestingSpeed by remember { mutableStateOf<String?>(null) }
-    var speedTestTriggeredThisSession by remember { mutableStateOf(false) }
-    var timerResetKey by remember { mutableIntStateOf(0) }
-
-    val retestRotationTransition = rememberInfiniteTransition(label = "retestRotation")
-    val retestRotation by retestRotationTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 850, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "retestSpin"
-    )
-
-    var liveWatts by remember { mutableStateOf<Float?>(status.chargingWatts) }
-    var liveMaxWatts by remember { mutableStateOf<Float?>(status.chargingMaxWatts) }
-    var liveStandard by remember { mutableStateOf<String?>(status.chargingStandard) }
-    var liveTemp by remember { mutableStateOf<Float?>(status.batteryTempCelsius) }
-
-    LaunchedEffect(status.chargingWatts, status.chargingMaxWatts, status.chargingStandard, status.batteryTempCelsius) {
-        liveWatts = status.chargingWatts
-        liveMaxWatts = status.chargingMaxWatts
-        liveStandard = status.chargingStandard
-        liveTemp = status.batteryTempCelsius
-    }
-
-    LaunchedEffect(isExpanded, status.isCharging) {
-        if (isExpanded && status.isCharging) {
-            while (true) {
-                val details = withContext(Dispatchers.IO) {
-                    val sticky = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
-                    readBatteryChargingStats(context, sticky, true)
-                }
-                if (details.liveWatts != null) {
-                    val prev = liveWatts
-                    liveWatts = if (prev != null && prev > 0.1f) {
-                        (prev * 0.70f + details.liveWatts * 0.30f)
-                    } else {
-                        details.liveWatts
-                    }
-                }
-                if (details.maxWatts != null) liveMaxWatts = details.maxWatts
-                if (details.standardLabel != null) liveStandard = details.standardLabel
-                if (details.tempCelsius != null) liveTemp = details.tempCelsius
-                delay(1500L)
-            }
-        }
-    }
-
-    fun triggerSpeedTest() {
-        if (isSpeedTesting) return
-        crispHaptics.click()
-        if (!status.isWifiConnected && !status.isCellularConnected) {
-            lastRecordedSpeed = "Offline"
-            prefs.edit().putString("last_speed", "Offline").apply()
-            return
-        }
-        isSpeedTesting = true
-        liveTestingSpeed = "Testing..."
-        speedTestTriggeredThisSession = true
-        timerResetKey++
-        scope.launch {
-            val result = executeQuickSpeedTest(context) { liveMbps ->
-                liveTestingSpeed = liveMbps
-            }
-            isSpeedTesting = false
-            liveTestingSpeed = null
-            if (result != "Failed" && result != "Unavailable") {
-                lastRecordedSpeed = result
-                prefs.edit().putString("last_speed", result).apply()
-                crispHaptics.confirm()
-            } else {
-                lastRecordedSpeed = "Unavailable"
-            }
-            timerResetKey++
-        }
-    }
-
-    // Auto-close expanded view: 20s when connected to power or running speed test; 10s otherwise
-    LaunchedEffect(isExpanded, timerResetKey, status.isCharging, speedTestTriggeredThisSession) {
-        if (isExpanded) {
-            val durationMs = if (status.isCharging || speedTestTriggeredThisSession || isSpeedTesting) 20_000L else 10_000L
-            delay(durationMs)
-            if (!isSpeedTesting) {
-                onToggleExpand()
-            }
-        } else {
-            speedTestTriggeredThisSession = false
-        }
-    }
-
     val isLightDisplay = displayColor.luminance() < 0.5f
     val isMonochrome = LocalMonochromeIcons.current
     val rawChargingGreen = if (isLightDisplay) Color(0xFF16A34A) else Color(0xFF34C759)
@@ -873,30 +607,62 @@ fun DuoStatusIcon(
     val alertRed = if (isMonochrome) rawAlertRed.toMonochrome() else rawAlertRed
     val wifiDisabledGrey = if (isLightDisplay) Color(0xFF64748B).copy(alpha = 0.48f) else Color(0xFF94A3B8).copy(alpha = 0.36f)
 
-    // ponytail: Surface-aware contrast engine for expanded telemetry card; ceiling: two-tier dark/light token derivation; upgrade path: full Material 3 dynamic color scheme harmonizer.
+    // ponytail: Surface-aware contrast engine for expanded telemetry card; adapts to Drawer surface theme, Material 3 colorScheme, and CinematicPalettes.
     val palette = remember(cinematicPaletteId) { CinematicPalettes.find(cinematicPaletteId) }
     val isCinematic = palette.id != CinematicPalettes.ID_DEFAULT
-    val cardSurfaceBase = if (isCinematic) palette.surfaceColor else MaterialTheme.colorScheme.surface
+    val cardSurfaceBase = (if (isCinematic) palette.surfaceColor else MaterialTheme.colorScheme.surface)
+        .let { if (isMonochrome) it.toMonochrome() else it }
     val isDarkSurface = cardSurfaceBase.luminance() < 0.5f
+    val clampedOpacity = surfaceOpacity.coerceIn(0.25f, 1f)
+    val clampedStroke = surfaceStrokeOpacity.coerceIn(0.20f, 1f)
 
-    // High-contrast content colors guaranteeing WCAG AAA readability against glass/solid card surfaces
-    val cardTitleColor = if (isDarkSurface) Color(0xFFF8FAFC) else Color(0xFF0F172A)
-    val cardSubtextColor = if (isDarkSurface) Color(0xFF94A3B8) else Color(0xFF475569)
-    val cardTertiaryColor = if (isDarkSurface) Color.White.copy(alpha = 0.60f) else Color.Black.copy(alpha = 0.50f)
-    val cardTileBackground = if (isDarkSurface) Color(0xFF131B2E).copy(alpha = 0.78f) else Color.White.copy(alpha = 0.85f)
-    val cardTileBorder = if (isDarkSurface) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.09f)
-    val rawCardAccentColor = if (isCinematic) palette.primaryAccent else (if (isDarkSurface) Color(0xFF818CF8) else Color(0xFF4F46E5))
+    val cardTitleColor = if (isCinematic) {
+        if (isDarkSurface) Color(0xFFF8FAFC) else Color(0xFF0F172A)
+    } else {
+        MaterialTheme.colorScheme.onSurface
+    }
+    val cardSubtextColor = if (isCinematic) {
+        if (isDarkSurface) Color(0xFFCBD5E1) else Color(0xFF475569)
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    val cardTertiaryColor = cardSubtextColor.copy(alpha = 0.72f)
+    val tileAlpha = when (surfaceThemeStyle) {
+        "TRANSPARENT" -> 0.36f
+        "SOLID" -> 0.92f
+        else -> (0.72f * clampedOpacity).coerceIn(0.35f, 0.88f)
+    }
+    val cardTileBackground = if (isCinematic) {
+        if (isDarkSurface) Color.White.copy(alpha = 0.08f * clampedOpacity.coerceAtLeast(0.6f))
+        else Color.Black.copy(alpha = 0.05f * clampedOpacity.coerceAtLeast(0.6f))
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = tileAlpha)
+    }
+    val cardTileBorder = if (isCinematic) {
+        palette.primaryAccent.copy(alpha = 0.24f * clampedStroke)
+    } else {
+        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f * clampedStroke)
+    }
+    val rawCardAccentColor = if (isCinematic) palette.primaryAccent else MaterialTheme.colorScheme.primary
     val cardAccentColor = if (isMonochrome) rawCardAccentColor.toMonochrome() else rawCardAccentColor
-    val rawCardChargingGreen = if (isDarkSurface) Color(0xFF34C759) else Color(0xFF16A34A)
+    val rawCardChargingGreen = if (isDarkSurface) Color(0xFF34D399) else Color(0xFF16A34A)
     val cardChargingGreen = if (isMonochrome) rawCardChargingGreen.toMonochrome() else rawCardChargingGreen
-    val rawCardAlertRed = if (isDarkSurface) Color(0xFFFF453A) else Color(0xFFDC2626)
-    val cardAlertRed = if (isMonochrome) rawCardAlertRed.toMonochrome() else rawCardAlertRed
-    val cardInactiveTrack = if (isDarkSurface) Color.White.copy(alpha = 0.18f) else Color.Black.copy(alpha = 0.14f)
 
-    // Morph container dimensions seamlessly
+    val hardwareAnalytics = rememberHardwareAnalytics(
+        context = context,
+        isActive = isExpanded,
+        batteryTempCelsius = status.batteryTempCelsius
+    )
+
+    // Morph container dimensions seamlessly while respecting safe system bar insets
     val configuration = LocalConfiguration.current
-    val maxTargetWidth = (configuration.screenWidthDp.dp - 32.dp).coerceIn(264.dp, 320.dp)
-    val baseExpandedHeight = if (status.isCharging) 256.dp else 230.dp
+    val safeInsets = WindowInsets.safeDrawing.asPaddingValues()
+    val safeVerticalInset = safeInsets.calculateTopPadding() + safeInsets.calculateBottomPadding()
+    val maxAvailableHeight = (configuration.screenHeightDp.dp - safeVerticalInset - 88.dp).coerceAtLeast(300.dp)
+    val maxTargetWidth = (configuration.screenWidthDp.dp - 24.dp).coerceIn(308.dp, 420.dp)
+    val baseExpandedHeight = (configuration.screenHeightDp.dp * 0.64f)
+        .coerceIn(420.dp, 496.dp)
+        .coerceAtMost(maxAvailableHeight)
     val currentWidth = lerp(sizeDp.dp, maxTargetWidth, expandProgress)
     val currentHeight = lerp(sizeDp.dp, baseExpandedHeight, expandProgress)
     val currentCornerRadius = lerp((sizeDp / 2f).dp, 22.dp, expandProgress)
@@ -936,11 +702,11 @@ fun DuoStatusIcon(
         }
     ) {
         if (expandProgress > 0.05f) {
-            // Ground glass finishes with a protective high-contrast backing scrim so light or patterned wallpapers never bleed through and degrade legibility
+            // Ground glass finishes with a theme-matched backing scrim so wallpapers never degrade legibility
             val backingAlpha = when (surfaceThemeStyle) {
                 "SOLID" -> 0f
-                "TRANSPARENT" -> 0.55f
-                else -> 0.94f // LIQUID_GLASS, BLUR: Opaque backing eliminates wallpaper bleed-through while glass sheen layers on top
+                "TRANSPARENT" -> 0.45f
+                else -> 0.88f * clampedOpacity
             } * ((expandProgress - 0.05f) / 0.95f).coerceIn(0f, 1f)
 
             if (backingAlpha > 0f) {
@@ -948,10 +714,7 @@ fun DuoStatusIcon(
                     modifier = Modifier
                         .matchParentSize()
                         .clip(RoundedCornerShape(currentCornerRadius))
-                        .background(
-                            if (isDarkSurface) Color(0xFF090D16).copy(alpha = backingAlpha)
-                            else Color(0xFFF1F5F9).copy(alpha = backingAlpha)
-                        )
+                        .background(cardSurfaceBase.copy(alpha = backingAlpha))
                 )
             }
 
@@ -1217,460 +980,27 @@ fun DuoStatusIcon(
             }
         }
 
-        // ── Layer 2: Expanded Breakdown Telemetry Card ──
+        // ── Layer 2: Expanded Hardware Analytics Card ──
         if (expandProgress > 0.05f) {
-            // ponytail: Expanded status telemetry card uses DrawerSurfaceBackground and LocalHeaderFontFamily to match the launcher's glassmorphic design language; ceiling: fixed height telemetry card without expandable history logs; upgrade path: scrollable diagnostics / battery health sub-page.
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 13.dp, vertical = 10.dp)
-                    .graphicsLayer {
-                        alpha = ((expandProgress - 0.20f) / 0.80f).coerceIn(0f, 1f)
-                    },
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                // Header: Title and tactile Close button
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .graphicsLayer {
-                            val ep = expandProgress
-                            alpha = ((ep - 0.20f) / 0.60f).coerceIn(0f, 1f)
-                            translationY = (1f - ((ep - 0.20f) / 0.80f).coerceIn(0f, 1f)) * -8f
-                        },
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(6.dp)
-                                .clip(CircleShape)
-                                .background(if (status.isCharging) cardChargingGreen else cardAccentColor)
-                        )
-                        Text(
-                            text = "Device Status",
-                            fontFamily = LocalHeaderFontFamily.current,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = cardTitleColor,
-                            letterSpacing = 0.4.sp
-                        )
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .size(24.dp)
-                            .clip(CircleShape)
-                            .background(
-                                if (isDarkSurface) Color.White.copy(alpha = 0.12f)
-                                else Color.Black.copy(alpha = 0.08f)
-                            )
-                            .border(
-                                width = 0.8.dp,
-                                color = cardTileBorder,
-                                shape = CircleShape
-                            )
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
-                                onClick = {
-                                    crispHaptics.click()
-                                    onToggleExpand()
-                                }
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = "Close",
-                            tint = cardTitleColor,
-                            modifier = Modifier.size(13.dp)
-                        )
-                    }
+            HardwareAnalyticsContent(
+                status = status,
+                analytics = hardwareAnalytics,
+                expandProgress = expandProgress,
+                isDarkSurface = isDarkSurface,
+                isMonochrome = isMonochrome,
+                reduceMotion = reduceMotion,
+                cardTitleColor = cardTitleColor,
+                cardSubtextColor = cardSubtextColor,
+                cardTertiaryColor = cardTertiaryColor,
+                cardTileBackground = cardTileBackground,
+                cardTileBorder = cardTileBorder,
+                cardAccentColor = cardAccentColor,
+                cardChargingGreen = cardChargingGreen,
+                onClose = {
+                    crispHaptics.click()
+                    onToggleExpand()
                 }
-
-                // Section 1: Battery tile with charging metrics & live progress
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .graphicsLayer {
-                            val ep = expandProgress
-                            alpha = ((ep - 0.22f) / 0.60f).coerceIn(0f, 1f)
-                            translationY = (1f - ((ep - 0.22f) / 0.80f).coerceIn(0f, 1f)) * -6f
-                        }
-                        .clip(RoundedCornerShape(13.dp))
-                        .background(cardTileBackground)
-                        .border(
-                            width = 0.8.dp,
-                            color = cardTileBorder,
-                            shape = RoundedCornerShape(13.dp)
-                        )
-                        .padding(horizontal = 11.dp, vertical = 7.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Icon(
-                                imageVector = if (status.isCharging) Icons.Default.BatteryChargingFull else Icons.Default.BatteryFull,
-                                contentDescription = null,
-                                tint = if (status.isCharging) cardChargingGreen else cardTitleColor,
-                                modifier = Modifier.size(17.dp)
-                            )
-                            Text(
-                                text = "Battery",
-                                fontFamily = LocalHeaderFontFamily.current,
-                                fontSize = 12.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = cardTitleColor
-                            )
-                        }
-
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            if (status.isCharging && liveTemp != null) {
-                                Text(
-                                    text = String.format(Locale.US, "%.1f°C", liveTemp),
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = cardSubtextColor
-                                )
-                            }
-                            Text(
-                                text = "${status.batteryPercent}%",
-                                fontFamily = LocalHeaderFontFamily.current,
-                                fontSize = 13.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (status.isCharging) cardChargingGreen else cardTitleColor
-                            )
-                        }
-                    }
-
-                    // Progress bar
-                    val barProgress = animatedProgress * ((expandProgress - 0.25f) / 0.75f).coerceIn(0f, 1f)
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(5.dp)
-                            .clip(RoundedCornerShape(3.dp))
-                            .background(cardInactiveTrack)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth(barProgress)
-                                .fillMaxHeight()
-                                .clip(RoundedCornerShape(3.dp))
-                                .background(
-                                    if (isCharging) cardChargingGreen else cardAccentColor
-                                )
-                                .graphicsLayer {
-                                    if (isCharging) {
-                                        val pulse = pulseAlpha?.value ?: 1f
-                                        alpha = (0.85f + 0.15f * pulse).coerceIn(0f, 1f)
-                                    }
-                                }
-                        )
-                    }
-
-                    if (status.isCharging) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            val isFull = status.batteryPercent >= 100
-                            val label = liveStandard ?: status.chargingStandard
-                            val standardText = when {
-                                isFull -> "Fully Charged"
-                                !label.isNullOrBlank() -> label
-                                else -> "Charging"
-                            }
-                            Text(
-                                text = standardText,
-                                fontSize = 10.5.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = cardChargingGreen,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-
-                            val powerText = buildString {
-                                val currentW = liveWatts ?: status.chargingWatts
-                                if (isFull) {
-                                    append("Complete")
-                                } else if (currentW != null && currentW > 0.5f) {
-                                    append(String.format(Locale.US, "⚡ %.1f W", currentW))
-                                } else if (currentW != null && currentW > 0.05f) {
-                                    append(String.format(Locale.US, "⚡ %.1f W", currentW))
-                                } else {
-                                    val fallbackW = liveMaxWatts ?: status.chargingMaxWatts
-                                    if (fallbackW != null && fallbackW > 1.0f) {
-                                        append(String.format(Locale.US, "⚡ %.0f W", fallbackW))
-                                    } else {
-                                        append("⚡ Active")
-                                    }
-                                }
-                            }
-                            Text(
-                                text = powerText,
-                                fontSize = 10.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = cardChargingGreen
-                            )
-                        }
-                    }
-                }
-
-                // Section 2: Wi-Fi and Cellular side-by-side tiles
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .graphicsLayer {
-                            val ep = expandProgress
-                            alpha = ((ep - 0.28f) / 0.58f).coerceIn(0f, 1f)
-                            translationY = (1f - ((ep - 0.28f) / 0.70f).coerceIn(0f, 1f)) * -4f
-                        },
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    // Wi-Fi Tile
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(13.dp))
-                            .background(cardTileBackground)
-                            .border(
-                                width = 0.8.dp,
-                                color = cardTileBorder,
-                                shape = RoundedCornerShape(13.dp)
-                            )
-                            .padding(horizontal = 10.dp, vertical = 6.dp)
-                    ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    imageVector = if (status.isWifiConnected) Icons.Default.Wifi else Icons.Default.WifiOff,
-                                    contentDescription = null,
-                                    tint = if (status.isWifiConnected) cardTitleColor else cardTertiaryColor,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                                Text(
-                                    text = "Wi-Fi",
-                                    fontFamily = LocalHeaderFontFamily.current,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = cardSubtextColor
-                                )
-                            }
-                            val wifiStatusText = if (status.isWifiConnected) {
-                                when (status.wifiLevel) {
-                                    4, 3 -> "Excellent"
-                                    2 -> "Good"
-                                    1 -> "Fair"
-                                    else -> "Connected"
-                                }
-                            } else {
-                                "Disconnected"
-                            }
-                            Text(
-                                text = wifiStatusText,
-                                fontFamily = LocalHeaderFontFamily.current,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (status.isWifiConnected) cardTitleColor else cardTertiaryColor,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-
-                    // Cellular Tile
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(13.dp))
-                            .background(cardTileBackground)
-                            .border(
-                                width = 0.8.dp,
-                                color = cardTileBorder,
-                                shape = RoundedCornerShape(13.dp)
-                            )
-                            .padding(horizontal = 10.dp, vertical = 6.dp)
-                    ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.NetworkCell,
-                                    contentDescription = null,
-                                    tint = if (status.isCellularConnected) cardTitleColor else cardAlertRed,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                                val carrierLabel = status.networkType ?: "Cellular"
-                                Text(
-                                    text = carrierLabel,
-                                    fontFamily = LocalHeaderFontFamily.current,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = cardSubtextColor,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                val cellStatusText = if (status.isCellularConnected) {
-                                    when (status.cellularLevel) {
-                                        4 -> "Strong"
-                                        3 -> "Good"
-                                        2 -> "Fair"
-                                        1 -> "Poor"
-                                        else -> "Connected"
-                                    }
-                                } else {
-                                    "No Service"
-                                }
-                                Text(
-                                    text = cellStatusText,
-                                    fontFamily = LocalHeaderFontFamily.current,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (status.isCellularConnected) cardTitleColor else cardAlertRed,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Row(
-                                    horizontalArrangement = Arrangement.spacedBy(3.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    for (i in 1..4) {
-                                        val isFilled = status.isCellularConnected && status.cellularLevel >= i
-                                        val dotColor = if (!status.isCellularConnected) {
-                                            cardAlertRed
-                                        } else if (isFilled) {
-                                            cardAccentColor
-                                        } else {
-                                            cardInactiveTrack
-                                        }
-                                        Box(
-                                            modifier = Modifier
-                                                .size(4.dp)
-                                                .clip(CircleShape)
-                                                .background(dotColor)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // Section 3: Speed test pill
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .graphicsLayer {
-                            val ep = expandProgress
-                            alpha = ((ep - 0.35f) / 0.55f).coerceIn(0f, 1f)
-                            translationY = (1f - ((ep - 0.35f) / 0.65f).coerceIn(0f, 1f)) * -4f
-                        }
-                        .clip(RoundedCornerShape(13.dp))
-                        .background(
-                            if (isSpeedTesting) cardChargingGreen.copy(alpha = 0.18f)
-                            else cardTileBackground
-                        )
-                        .border(
-                            width = 0.8.dp,
-                            color = if (isSpeedTesting) cardChargingGreen.copy(alpha = 0.50f)
-                            else cardTileBorder,
-                            shape = RoundedCornerShape(13.dp)
-                        )
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            onClick = { triggerSpeedTest() }
-                        )
-                        .padding(horizontal = 11.dp, vertical = 7.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Speed,
-                            contentDescription = null,
-                            tint = if (isSpeedTesting) cardChargingGreen else cardTitleColor.copy(alpha = 0.85f),
-                            modifier = Modifier.size(15.dp)
-                        )
-                        Text(
-                            text = "Speed Test",
-                            fontFamily = LocalHeaderFontFamily.current,
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = cardTitleColor
-                        )
-                    }
-
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        val speedText = when {
-                            isSpeedTesting -> liveTestingSpeed ?: "Testing..."
-                            !lastRecordedSpeed.isNullOrBlank() -> lastRecordedSpeed!!
-                            !status.isWifiConnected && !status.isCellularConnected -> "Offline"
-                            else -> "Tap to test"
-                        }
-                        val speedColor = when {
-                            isSpeedTesting -> cardChargingGreen
-                            speedText == "Offline" || speedText == "Error" || speedText == "Unavailable" -> cardAlertRed
-                            else -> cardTitleColor
-                        }
-
-                        Text(
-                            text = speedText,
-                            fontFamily = LocalHeaderFontFamily.current,
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = speedColor
-                        )
-                        Text(
-                            text = "↺",
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (isSpeedTesting) cardChargingGreen else cardTertiaryColor,
-                            modifier = Modifier.graphicsLayer {
-                                if (isSpeedTesting) {
-                                    rotationZ = retestRotation
-                                }
-                            }
-                        )
-                    }
-                }
-            }
+            )
         }
     }
 }

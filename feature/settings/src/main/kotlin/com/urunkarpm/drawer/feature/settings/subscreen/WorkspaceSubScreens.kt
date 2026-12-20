@@ -523,7 +523,7 @@ fun WorkspaceSubScreen(
 
                 SettingsSwitchRow(
                     title = "DuoStatus Indicators",
-                    subtitle = "Show live power wattage, battery, speed test, and Wi-Fi indicator between time and weather",
+                    subtitle = "Show live battery, Wi-Fi, and hardware analytics indicator between time and weather",
                     checked = uiState.showDuoStatusWidget,
                     onCheckedChange = { viewModel.setShowDuoStatusWidget(it) },
                     modifier = Modifier.settingGlowEffect(
@@ -799,7 +799,7 @@ fun GlanceSubScreen(
 
                 SettingsSwitchRow(
                     title = "DuoStatus Indicators",
-                    subtitle = "Show live power wattage, battery, speed test, and Wi-Fi indicator between time and weather",
+                    subtitle = "Show live battery, Wi-Fi, and hardware analytics indicator between time and weather",
                     checked = uiState.showDuoStatusWidget,
                     onCheckedChange = { viewModel.setShowDuoStatusWidget(it) },
                     modifier = Modifier.settingGlowEffect(
