@@ -82,6 +82,7 @@ class MainActivity : ComponentActivity() {
         })
 
         setContent {
+            val themeMode by preferencesDataSource.themeMode.collectAsStateWithLifecycle(initialValue = "SYSTEM")
             val dynamicColor by preferencesDataSource.dynamicColor.collectAsStateWithLifecycle(initialValue = true)
             val accentColor by preferencesDataSource.accentColor.collectAsStateWithLifecycle(initialValue = "DYNAMIC")
             val hideStatusBar by preferencesDataSource.hideStatusBar.collectAsStateWithLifecycle(initialValue = true)
@@ -90,6 +91,19 @@ class MainActivity : ComponentActivity() {
             val monochromeIcons by preferencesDataSource.monochromeIcons.collectAsStateWithLifecycle(initialValue = false)
             val hapticFeedbackEnabled by preferencesDataSource.hapticFeedbackEnabled.collectAsStateWithLifecycle(initialValue = true)
             val crispHaptics = rememberCrispHaptics(enabled = hapticFeedbackEnabled)
+
+            val systemDarkTheme = androidx.compose.foundation.isSystemInDarkTheme()
+            val isDarkAppearance = when (themeMode.uppercase()) {
+                "LIGHT" -> false
+                "DARK", "AMOLED" -> true
+                else -> systemDarkTheme
+            }
+
+            androidx.compose.runtime.LaunchedEffect(isDarkAppearance) {
+                val insetsController = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
+                insetsController.isAppearanceLightStatusBars = !isDarkAppearance
+                insetsController.isAppearanceLightNavigationBars = !isDarkAppearance
+            }
 
             androidx.compose.runtime.LaunchedEffect(hideStatusBar) {
                 isStatusBarHidden = hideStatusBar
@@ -122,10 +136,9 @@ class MainActivity : ComponentActivity() {
 
             var showAccessibilityPrompt by remember { mutableStateOf(false) }
 
-            // ponytail: Launcher wallpaper overlay surfaces stay consistently dark; monochrome uses curated dark-grey palette; themeMode scopes only to SettingsScreen.
+            // One persisted theme mode drives the launcher and all nested feature surfaces.
             DrawerTheme(
-                darkTheme = true,
-                isAmoled = false,
+                themeMode = themeMode,
                 dynamicColor = dynamicColor,
                 accentColor = accentColor,
                 monochromeMode = monochromeIcons
