@@ -621,11 +621,13 @@ class HomeViewModel @Inject constructor(
         viewModelScope.launch {
             preferencesDataSource.appUsageProfiles.collect {
                 currentProfiles = it
+                refreshSuggestions()
             }
         }
         viewModelScope.launch {
             preferencesDataSource.suggestionBlacklist.collect {
                 currentBlacklist = it
+                refreshSuggestions()
             }
         }
         viewModelScope.launch {
@@ -636,11 +638,13 @@ class HomeViewModel @Inject constructor(
         viewModelScope.launch {
             dockRepository.dockItems.collect { dockItems ->
                 currentDockedPackages = dockItems.map { it.packageName }.toSet()
+                refreshSuggestions()
             }
         }
         viewModelScope.launch {
             appRepository.installedApps.collect { apps ->
                 currentInstalledApps = apps
+                refreshSuggestions()
             }
         }
         viewModelScope.launch {

@@ -10,6 +10,7 @@ import kotlin.math.sqrt
 @Singleton
 class AppPredictor @Inject constructor() {
 
+    @Suppress("UNUSED_PARAMETER")
     fun predictTopApps(
         installedApps: List<AppInfo>,
         usageProfiles: Map<String, AppUsageProfile>,
@@ -18,104 +19,76 @@ class AppPredictor @Inject constructor() {
         activeNotificationPackages: Set<String>,
         lastExitedPackage: String? = null,
         currentTimeMs: Long = System.currentTimeMillis(),
-        maxSuggestions: Int = 8
+        maxSuggestions: Int = 6
     ): List<AppInfo> {
-        if (installedApps.isEmpty()) return emptyList()
+        if (installedApps.isEmpty() || maxSuggestions <= 0) return emptyList()
 
-        val cal = Calendar.getInstance().apply { timeInMillis = currentTimeMs }
-        val dayOfWeek = cal.get(Calendar.DAY_OF_WEEK)
-        val isWeekend = dayOfWeek == Calendar.SATURDAY || dayOfWeek == Calendar.SUNDAY
-        val hour = cal.get(Calendar.HOUR_OF_DAY)
-        val currentSlot = when {
-            hour in 6..11 -> 0
-            hour in 12..16 -> 1
-            hour in 17..21 -> 2
+        val calendar = Calendar.getInstance().apply { timeInMillis = currentTimeMs }
+        val isWeekend = calendar.get(Calendar.DAY_OF_WEEK) in
+            setOf(Calendar.SATURDAY, Calendar.SUNDAY)
+        val hour = calendar.get(Calendar.HOUR_OF_DAY)
+        val slot = when (hour) {
+            in 6..11 -> 0
+            in 12..16 -> 1
+            in 17..21 -> 2
             else -> 3
         }
 
-        fun scoreApp(app: AppInfo): Float {
-            if (app.packageName in dockedPackages ||
-                app.packageName in blacklistedPackages ||
-                isIgnoredSystemPackage(app.packageName)
-            ) {
-                return 0f
-            }
-
-            val profile = usageProfiles[app.componentKey] ?: usageProfiles[app.packageName] ?: return 0f
-            if (profile.totalScore <= 0f && profile.lastLaunchTime <= 0L) return 0f
-
-            val elapsedDays = if (profile.lastLaunchTime > 0L) {
-                (currentTimeMs - profile.lastLaunchTime).coerceAtLeast(0L) / (1000.0 * 60.0 * 60.0 * 24.0)
-            } else 0.0
-
-            val decayedScore = (profile.totalScore * Math.pow(0.5, elapsedDays / 7.0)).toFloat()
-            if (decayedScore <= 0f) return 0f
-
-            val baseFrequency = sqrt(decayedScore) * 10f
-
-            val slots = if (isWeekend) profile.weekendSlots else profile.weekdaySlots
-            val slotCount = slots.getOrElse(currentSlot) { 0 }
-            val totalLaunchesInDayType = slots.sum()
-            val slotAffinity = if (totalLaunchesInDayType > 0) {
-                1.0f + (slotCount.toFloat() / totalLaunchesInDayType.toFloat() * 0.5f)
-            } else 1.0f
-
-            val notificationBoost = if (app.packageName in activeNotificationPackages) 1.30f else 1.0f
-
-            val sequenceBoost = if (lastExitedPackage != null && isCompanionPair(lastExitedPackage, app.packageName)) {
-                1.25f
-            } else 1.0f
-
-            return baseFrequency * slotAffinity * notificationBoost * sequenceBoost
-        }
-
-        val eligibleApps = installedApps
+        return installedApps.asSequence()
             .filter { app ->
-                app.packageName !in dockedPackages &&
-                app.packageName !in blacklistedPackages &&
                 app.label.isNotBlank() &&
-                !isIgnoredSystemPackage(app.packageName)
+                    app.packageName !in dockedPackages &&
+                    app.packageName !in blacklistedPackages &&
+                    !isIgnoredSystemPackage(app.packageName)
             }
             .distinctBy { it.packageName }
+            .mapNotNull { app ->
+                val profile = usageProfiles[app.componentKey]
+                    ?: usageProfiles[app.packageName]
+                    ?: return@mapNotNull null
 
-        val scoredApps = eligibleApps
-            .map { it to scoreApp(it) }
-            .filter { it.second > 0f }
-            .sortedByDescending { it.second }
-            .map { it.first }
+                // A profile without a real launch signal is not a recommendation.
+                if (profile.totalScore <= 0f || profile.lastLaunchTime <= 0L) {
+                    return@mapNotNull null
+                }
 
-        return if (scoredApps.size >= maxSuggestions) {
-            scoredApps.take(maxSuggestions)
-        } else {
-            // Cold-start fallback avoiding dock & blacklisted apps
-            val pickedPackages = scoredApps.map { it.packageName }.toSet()
-            val fallbackCandidates = eligibleApps.filter { it.packageName !in pickedPackages }
-            val sortedFallbacks = fallbackCandidates.sortedWith(
-                compareByDescending<AppInfo> { app ->
-                    val pkg = app.packageName.lowercase()
-                    val label = app.label.lowercase()
-                    if (DEFAULT_PRIORITY_KEYWORDS.any { pkg.contains(it) || label.contains(it) }) 1 else 0
-                }.thenByDescending { it.installTimeMillis }
+                val ageMs = (currentTimeMs - profile.lastLaunchTime).coerceAtLeast(0L)
+                val ageDays = ageMs / MILLIS_PER_DAY
+                val freshness = when {
+                    ageDays <= 1.0 -> 1.25f
+                    ageDays <= 3.0 -> 1.15f
+                    ageDays <= 7.0 -> 1.0f
+                    ageDays <= 14.0 -> 0.75f
+                    ageDays <= 30.0 -> 0.45f
+                    else -> 0.20f
+                }
+
+                val slots = if (isWeekend) profile.weekendSlots else profile.weekdaySlots
+                val slotTotal = slots.sum().coerceAtLeast(0)
+                val slotAffinity = if (slotTotal > 0) {
+                    val share = slots.getOrElse(slot) { 0 }.coerceAtLeast(0).toFloat() / slotTotal
+                    1f + (share * 1.4f).coerceAtMost(0.35f)
+                } else {
+                    1f
+                }
+
+                // Log-like frequency prevents one very heavily used app from dominating.
+                val frequency = sqrt(profile.totalScore.coerceAtLeast(0.01f))
+                val score = frequency * freshness * slotAffinity
+                app to score
+            }
+            .sortedWith(
+                compareByDescending<Pair<AppInfo, Float>> { it.second }
+                    .thenBy { it.first.label.lowercase() }
+                    .thenBy { it.first.packageName }
             )
-            (scoredApps + sortedFallbacks).take(maxSuggestions)
-        }
-    }
-
-    private fun isCompanionPair(previousPkg: String, candidatePkg: String): Boolean {
-        val prev = previousPkg.lowercase()
-        val candidate = candidatePkg.lowercase()
-        return (prev.contains("camera") && (candidate.contains("gallery") || candidate.contains("photos"))) ||
-                (prev.contains("bank") && candidate.contains("auth"))
+            .take(maxSuggestions)
+            .map { it.first }
+            .toList()
     }
 
     companion object {
-        private val DEFAULT_PRIORITY_KEYWORDS = listOf(
-            "dialer", "phone", "contact",
-            "message", "sms", "chat", "whatsapp", "telegram",
-            "chrome", "browser", "firefox",
-            "camera", "gallery", "photos",
-            "vending", "playstore", "store"
-        )
+        private const val MILLIS_PER_DAY = 86_400_000.0
 
         private val IGNORED_SYSTEM_PREFIXES = listOf(
             "com.google.android.gms",
